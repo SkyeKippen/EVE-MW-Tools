@@ -164,3 +164,20 @@ func IsContainer(typeID int64) bool {
 	defer mu.Unlock()
 	return containerGroups[loaded.typeGroups[typeID]]
 }
+
+// reactionFormulaGroups are the SDE groups of reaction formulas, which never
+// run out of runs, so copies of them work like originals.
+var reactionFormulaGroups = map[int64]bool{
+	1888: true, // Composite Reaction Formulas
+	1889: true, // Polymer Reaction Formulas
+	1890: true, // Biochemical Reaction Formulas
+	4097: true, // Neurolink Enhancer Reaction Formulas
+}
+
+// IsReactionFormula reports whether the type is a reaction formula. It's
+// false when the SDE isn't loaded.
+func IsReactionFormula(typeID int64) bool {
+	mu.Lock()
+	defer mu.Unlock()
+	return reactionFormulaGroups[loaded.typeGroups[typeID]]
+}

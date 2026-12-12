@@ -377,3 +377,25 @@ func InContainer(c Container, placeID int64, assets []Asset, blueprints []Bluepr
 	}
 	return stock
 }
+
+// Where names the container each item at one place sits in, for listing
+// things by where they are.
+type Where struct {
+	a     *at
+	names Names
+}
+
+// NewWhere works out the containers among the owners' saved assets at the
+// place. isCan tells cargo containers from other types.
+func NewWhere(placeID int64, assets []Asset, names Names, isCan func(int64) bool) Where {
+	return Where{a: newAt(placeID, assets, isCan), names: names}
+}
+
+// Label names the hangar, division or can the item sits in, e.g. "Fuel Can
+// in Skye's hangar", or "" when it's anywhere else, such as a ship's cargo
+// or a delivery hangar. The item needn't be one of the assets, so a
+// blueprint can be placed by its own location.
+func (w Where) Label(item Asset) string {
+	label, _ := w.a.label(w.a.container(item), w.names)
+	return label
+}

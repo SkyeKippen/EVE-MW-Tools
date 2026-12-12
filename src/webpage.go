@@ -151,6 +151,7 @@ func main() {
 	http.HandleFunc("/characters/deauthorize-all", auth.RequireAuth(handleDeauthorizeAll))
 	http.HandleFunc("/mining", auth.RequireAuth(renderMining))
 	http.HandleFunc("/manufacturing", auth.RequireAuth(renderManufacturing))
+	http.HandleFunc("/blueprints", auth.RequireAuth(renderBlueprints))
 	http.HandleFunc("/stockpiles", auth.RequireAuth(renderStockpiles))
 	http.HandleFunc("/stockpiles/create", auth.RequireAuth(handleCreateStockpile))
 	http.HandleFunc("/stockpiles/delete", auth.RequireAuth(handleDeleteStockpile))

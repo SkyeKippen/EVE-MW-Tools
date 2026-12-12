@@ -151,3 +151,22 @@ func TestCountContainers(t *testing.T) {
 		t.Errorf("container stockpiles counted at their place too: %v", ids)
 	}
 }
+
+func TestWhereLabel(t *testing.T) {
+	w := NewWhere(testPlace, testAssets, testNames, isCan)
+	for _, tc := range []struct {
+		item Asset
+		want string
+	}{
+		{Asset{OwnerID: skye, ItemID: 900, LocationID: testPlace, Flag: "Hangar"}, "Skye's hangar"},
+		{Asset{OwnerID: skye, ItemID: 901, LocationID: 102, Flag: "Unlocked"}, "Station Container in Fuel Can in Skye's hangar"},
+		{Asset{OwnerID: corp, ItemID: 902, LocationID: 300, Flag: "CorpSAG3"}, "Meadow Works: Fuel (Division 3)"},
+		{Asset{OwnerID: corp, ItemID: 903, LocationID: 200, Flag: "Unlocked"}, "Ammo in Meadow Works: Fuel (Division 3)"},
+		{Asset{OwnerID: skye, ItemID: 904, LocationID: 110, Flag: "Cargo"}, ""},
+		{Asset{OwnerID: skye, ItemID: 905, LocationID: testPlace, Flag: "Deliveries"}, ""},
+	} {
+		if got := w.Label(tc.item); got != tc.want {
+			t.Errorf("Label(item %d) = %q, want %q", tc.item.ItemID, got, tc.want)
+		}
+	}
+}

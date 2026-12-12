@@ -17,6 +17,7 @@
             <a href="/"{{if eq . "home"}} class="active"{{end}}>Home</a>
             <a href="/mining"{{if eq . "mining"}} class="active"{{end}}>Mining</a>
             <a href="/manufacturing"{{if eq . "manufacturing"}} class="active"{{end}}>Manufacturing</a>
+            <a href="/blueprints"{{if eq . "blueprints"}} class="active"{{end}}>Blueprints</a>
             <a href="/stockpiles"{{if eq . "stockpiles"}} class="active"{{end}}>Stockpiles</a>
             <a href="/shopping"{{if eq . "shopping"}} class="active"{{end}}>Shopping List</a>
             <a href="/import"{{if eq . "import"}} class="active"{{end}}>Import</a>
@@ -26,6 +27,15 @@
         </nav>
     </div>
 </header>
+{{end}}
+
+{{/* blueprint-tabs switches between the Blueprints pages; its data is the
+     page's scope: mine or corp. */}}
+{{define "blueprint-tabs"}}
+        <nav class="order-side-tabs" aria-label="Blueprint set">
+            <a class="btn btn-secondary{{if eq . "mine"}} is-selected{{end}}" href="/blueprints?scope=mine"{{if eq . "mine"}} aria-current="page"{{end}}>My Blueprints</a>
+            <a class="btn btn-secondary{{if eq . "corp"}} is-selected{{end}}" href="/blueprints?scope=corp"{{if eq . "corp"}} aria-current="page"{{end}}>My Corporation Blueprints</a>
+        </nav>
 {{end}}
 
 {{/* tracking-for says how many days of data a page covers. */}}

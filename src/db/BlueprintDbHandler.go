@@ -1,6 +1,7 @@
 package db
 
 import (
+	"MeadowWorksTools/src/blueprints"
 	"MeadowWorksTools/src/esi"
 	"MeadowWorksTools/src/places"
 	"context"
@@ -58,4 +59,28 @@ func ReplaceBlueprints(ctx context.Context, ownerID int64, ownerType string, blu
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// LoadBlueprints loads the owners' saved blueprints, for the blueprints
+// pages.
+func LoadBlueprints(ctx context.Context, ownerIDs []int64) ([]blueprints.Saved, error) {
+	conn, err := connectDB()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := conn.Query(ctx,
+		`SELECT owner_id, item_id, type_id, location_id, location_flag, quantity, runs,
+			material_efficiency, time_efficiency, coalesce(place_id, 0)
+		FROM lifetime_indy.blueprints WHERE owner_id = ANY($1)`, ownerIDs)
+	if err != nil {
+		return nil, err
+	}
+	var list []blueprints.Saved
+	var b blueprints.Saved
+	_, err = pgx.ForEachRow(rows, []any{&b.OwnerID, &b.ItemID, &b.TypeID, &b.LocationID, &b.Flag, &b.Quantity, &b.Runs,
+		&b.MaterialEfficiency, &b.TimeEfficiency, &b.PlaceID}, func() error {
+		list = append(list, b)
+		return nil
+	})
+	return list, err
 }
