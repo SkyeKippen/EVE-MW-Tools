@@ -81,13 +81,13 @@ func TestSeriesCountsIndustry(t *testing.T) {
 	}
 }
 
-func TestFrom(t *testing.T) {
-	at := func(d int) time.Time { return time.Date(2026, 10, d, 0, 0, 0, 0, time.UTC) }
-	points := []Point{{Time: at(10)}, {Time: at(18)}, {Time: at(20)}}
-	if got := From(points, at(18)); len(got) != 2 || !got[0].Time.Equal(at(18)) {
+func TestAfter(t *testing.T) {
+	at := func(d, h int) time.Time { return time.Date(2026, 10, d, h, 0, 0, 0, time.UTC) }
+	points := []Point{{Time: at(10, 0)}, {Time: at(18, 10)}, {Time: at(18, 11)}, {Time: at(18, 12)}, {Time: at(20, 0)}}
+	if got := After(points, HistoryStart); len(got) != 2 || !got[0].Time.Equal(at(18, 12)) {
 		t.Errorf("got %v", got)
 	}
-	if got := From(points, at(21)); got == nil || len(got) != 0 {
+	if got := After(points, at(21, 0)); got == nil || len(got) != 0 {
 		t.Errorf("all before start: got %#v", got)
 	}
 }

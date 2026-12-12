@@ -109,15 +109,15 @@ type Point struct {
 	NetWorth float64   `json:"netWorth"`
 }
 
-// HistoryStart is the earliest time the net worth graph shows. Snapshots
-// before it were imported from the old Stockpile Manager, which counted
+// HistoryStart is when the net worth graph starts: it shows only snapshots
+// taken after it. Snapshots up to then were imported from the old Stockpile Manager, which counted
 // PLEX inside assets, so they can't show PLEX on its own.
-var HistoryStart = time.Date(2026, time.October, 18, 0, 0, 0, 0, time.UTC)
+var HistoryStart = time.Date(2026, time.October, 18, 11, 0, 0, 0, time.UTC)
 
-// From drops the points before start; points are oldest first.
-func From(points []Point, start time.Time) []Point {
+// After keeps only the points taken after start; points are oldest first.
+func After(points []Point, start time.Time) []Point {
 	for i, p := range points {
-		if !p.Time.Before(start) {
+		if p.Time.After(start) {
 			return points[i:]
 		}
 	}

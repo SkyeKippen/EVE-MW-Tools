@@ -135,7 +135,7 @@ func renderMyWorth(w http.ResponseWriter, r *http.Request) {
 			newNetWorthRow("Current net worth", netWorth),
 		},
 		Since: since, Corporations: len(corporationIDs), Unpriced: unpriced, IndustryLoading: industryLoading,
-		Points: worth.From(worth.Series(snapshots), worth.HistoryStart), TrackingDays: trackingDays(ctx, sess.UserID, walletBackfillDays)}
+		Points: worth.After(worth.Series(snapshots), worth.HistoryStart), TrackingDays: trackingDays(ctx, sess.UserID, walletBackfillDays)}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := tmpl.ExecuteTemplate(w, "myworth.html", data); err != nil {
