@@ -46,13 +46,14 @@ func TestParseBlueprints(t *testing.T) {
 	got, err := ParseBlueprints(strings.NewReader(
 		`{"_key":1201,"activities":{"copying":{"time":480},"manufacturing":{"materials":[{"quantity":10,"typeID":34}],"products":[{"quantity":1,"typeID":1200}],"time":600}}}` + "\n" +
 			`{"_key":11284,"activities":{"manufacturing":{"products":[{"quantity":100,"typeID":2629}]}}}` + "\n" +
-			`{"_key":46166,"activities":{"reaction":{"products":[{"quantity":200,"typeID":16670}]}}}` + "\n" +
+			`{"_key":46166,"activities":{"reaction":{"materials":[{"quantity":5,"typeID":4312},{"quantity":100,"typeID":16643}],"products":[{"quantity":200,"typeID":16670}]}}}` + "\n" +
 			`{"_key":99,"activities":{"research_time":{"time":5}}}` + "\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != 3 || got[1201].Manufacturing[1200] != 1 || got[11284].Manufacturing[2629] != 100 ||
-		got[46166].Reaction[16670] != 200 || got[46166].Manufacturing != nil {
+		got[46166].Reaction[16670] != 200 || got[46166].Manufacturing != nil ||
+		got[46166].ReactionInputs[4312] != 5 || got[46166].ReactionInputs[16643] != 100 || got[1201].ReactionInputs != nil {
 		t.Errorf("got %v", got)
 	}
 }

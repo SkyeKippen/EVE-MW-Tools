@@ -11,8 +11,58 @@ import (
 	"fmt"
 	"log"
 	"slices"
+	"strings"
 	"time"
 )
+
+// intermediateMaterialsGroup is the SDE group of what composite reactions
+// make from moon materials, e.g. Dysporite, and of the unrefined products
+// of the alchemy formulas, e.g. Unrefined Dysporite.
+const intermediateMaterialsGroup = 428
+
+// ReactionValuing finds the reactions whose products' prices
+// prices.ValueReactions adjusts, from the SDE: each intermediate product's
+// reaction, and what each unrefined product reprocesses into. Only
+// published formulas count. It reads only the SDE.
+func ReactionValuing() (map[int64]prices.Reaction, map[int64]map[int64]int64, error) {
+	blueprints, err := sde.Blueprints()
+	if err != nil {
+		return nil, nil, err
+	}
+	materials, err := sde.Materials()
+	if err != nil {
+		return nil, nil, err
+	}
+	intermediates := map[int64]prices.Reaction{}
+	unrefined := map[int64]map[int64]int64{}
+	for formulaID, blueprint := range blueprints {
+		if len(blueprint.Reaction) != 1 || len(blueprint.ReactionInputs) == 0 {
+			continue
+		}
+		if _, published := sde.Get(formulaID); !published {
+			continue
+		}
+		for product, quantity := range blueprint.Reaction {
+			if group, ok := sde.GroupID(product); !ok || group != intermediateMaterialsGroup {
+				continue
+			}
+			if !strings.HasPrefix(sde.TypeName(product), "Unrefined ") {
+				intermediates[product] = prices.Reaction{Quantity: quantity, Inputs: blueprint.ReactionInputs}
+				continue
+			}
+			// unrefined products reprocess one unit at a time
+			perUnit := map[int64]int64{}
+			for _, material := range materials[product] {
+				perUnit[material.TypeID] += material.Quantity
+			}
+			if len(perUnit) == 0 {
+				continue
+			}
+			unrefined[product] = perUnit
+		}
+	}
+	return intermediates, unrefined, nil
+}
 
 // OreRecipes works out what one unit of each ore refines into, keyed by the
 // ore's type ID: its base ore's refine materials from the SDE, with the
@@ -124,6 +174,11 @@ func (r *Refresher) saveJitaAndPlex(ctx context.Context, day time.Time, valuing,
 			item, ok := sde.Get(typeId)
 			return ok && item.IsBlueprint, item.BasePrice
 		})
+		intermediates, unrefined, err := ReactionValuing()
+		if err != nil {
+			return fmt.Errorf("finding reactions to value: %w", err)
+		}
+		list = prices.ValueReactions(list, intermediates, unrefined)
 		if err := db.SaveDailyJitaPrices(ctx, day, list); err != nil {
 			return fmt.Errorf("saving prices: %w", err)
 		}

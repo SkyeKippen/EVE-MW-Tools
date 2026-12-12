@@ -49,10 +49,12 @@ type Material struct {
 }
 
 // Blueprint is what one run of a blueprint makes: product type ID to
-// quantity, for manufacturing and for reactions.
+// quantity, for manufacturing and for reactions. ReactionInputs is what one
+// run of a reaction takes, type ID to quantity.
 type Blueprint struct {
-	Manufacturing map[int64]int64
-	Reaction      map[int64]int64
+	Manufacturing  map[int64]int64
+	Reaction       map[int64]int64
+	ReactionInputs map[int64]int64
 }
 
 // Group is an item group, e.g. Fuel Block, and the category it's in, e.g.
@@ -116,6 +118,15 @@ func ItemType(typeID int64) (category, group string, ok bool) {
 		return "", "", false
 	}
 	return loaded.categories[g.CategoryID], g.Name, true
+}
+
+// GroupID returns the SDE group of a type, e.g. 428 for Intermediate
+// Materials, and false when the SDE doesn't know it or isn't loaded.
+func GroupID(typeID int64) (int64, bool) {
+	mu.Lock()
+	defer mu.Unlock()
+	groupID, ok := loaded.typeGroups[typeID]
+	return groupID, ok
 }
 
 // TypeIDByName finds a type by its exact English name, preferring a
@@ -424,21 +435,29 @@ func eachLine(r io.Reader, handle func(line []byte) error) error {
 // "activities": {"manufacturing": {"products": [{"typeID": ...,
 // "quantity": ...}]}, "reaction": {...}}}.
 func ParseBlueprints(r io.Reader) (map[int64]Blueprint, error) {
-	type activity struct {
-		Products []struct {
-			TypeID   int64 `json:"typeID"`
-			Quantity int64 `json:"quantity"`
-		} `json:"products"`
+	type quantities []struct {
+		TypeID   int64 `json:"typeID"`
+		Quantity int64 `json:"quantity"`
 	}
-	products := func(a *activity) map[int64]int64 {
-		if a == nil || len(a.Products) == 0 {
+	type activity struct {
+		Materials quantities `json:"materials"`
+		Products  quantities `json:"products"`
+	}
+	toMap := func(list quantities) map[int64]int64 {
+		if len(list) == 0 {
 			return nil
 		}
-		out := make(map[int64]int64, len(a.Products))
-		for _, product := range a.Products {
-			out[product.TypeID] = product.Quantity
+		out := make(map[int64]int64, len(list))
+		for _, entry := range list {
+			out[entry.TypeID] += entry.Quantity
 		}
 		return out
+	}
+	products := func(a *activity) map[int64]int64 {
+		if a == nil {
+			return nil
+		}
+		return toMap(a.Products)
 	}
 
 	loaded := map[int64]Blueprint{}
@@ -459,6 +478,9 @@ func ParseBlueprints(r io.Reader) (map[int64]Blueprint, error) {
 			return nil, fmt.Errorf("line %d: %w", line, err)
 		}
 		blueprint := Blueprint{Manufacturing: products(entry.Activities.Manufacturing), Reaction: products(entry.Activities.Reaction)}
+		if blueprint.Reaction != nil {
+			blueprint.ReactionInputs = toMap(entry.Activities.Reaction.Materials)
+		}
 		if blueprint.Manufacturing != nil || blueprint.Reaction != nil {
 			loaded[entry.Key] = blueprint
 		}
