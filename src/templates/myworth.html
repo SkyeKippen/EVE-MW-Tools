@@ -25,6 +25,7 @@
                     <th class="num">Liquid <span class="unit">ISK</span></th>
                     <th class="num">Assets <span class="unit">ISK</span></th>
                     <th class="num">PLEX <span class="unit">ISK</span></th>
+                    <th class="num">Active Industry <span class="unit">ISK</span></th>
                 </tr>
             </thead>
             <tbody>
@@ -35,6 +36,7 @@
                     {{template "worth-part" .Liquid}}
                     {{template "worth-part" .Assets}}
                     {{template "worth-part" .Plex}}
+                    {{if .Industry}}{{template "worth-part" .Industry}}{{else}}<td class="num muted">&ndash;</td>{{end}}
                 </tr>
             {{end}}
             </tbody>
@@ -44,7 +46,7 @@
     <section class="card">
         <h3>Net worth over time</h3>
         {{if .Points}}
-        <div class="networth-chart"><canvas id="networth-chart" aria-label="Net worth, liquid, assets and PLEX over time"></canvas></div>
+        <div class="networth-chart"><canvas id="networth-chart" aria-label="Net worth, liquid, assets, PLEX and active industry over time"></canvas></div>
         {{else}}
         <p class="muted">No snapshots yet. One is taken every hour, after your wallets and assets are saved.</p>
         {{end}}
@@ -57,6 +59,8 @@
             Assets are market sales and purchases of items and PLEX is PLEX bought or sold; liquid is everything else, such as bounties, contracts, taxes and fees.
             ISK moved between your own characters and corporations isn't counted.</p>
         <p class="muted"><strong>Net worth</strong>: liquid is your wallets plus ISK held in buy orders. Assets are your items and sell orders at the Jita 4-4 sell price, fetched daily after 11:30 UTC: the average of the cheapest 5% of units listed, capped at 3× CCP's average price. Blueprint originals are capped at their NPC price and blueprint copies count as nothing, and PLEX is the PLEX in your hangars at the global PLEX market price. ESI can't read the PLEX vault, so it isn't included.
+            Active Industry is what your running manufacturing and reaction jobs will make, at the same Jita prices, since those items aren't in your hangars until the job is delivered. It counts jobs installed by your own characters, in their corporations too, until they're delivered; corpmates' jobs don't count.
+            {{- if .IndustryLoading}} The item data is still loading, so Active Industry shows nothing until it has.{{end}}
             {{- if .Unpriced}} {{.Unpriced}} item types have no saved price yet and are left out.{{end}}</p>
     </div>
 </main>

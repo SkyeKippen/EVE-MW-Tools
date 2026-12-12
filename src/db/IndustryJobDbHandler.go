@@ -2,6 +2,7 @@ package db
 
 import (
 	"MeadowWorksTools/src/esi"
+	"MeadowWorksTools/src/worth"
 	"context"
 
 	"github.com/jackc/pgx/v5"
@@ -29,4 +30,39 @@ func SaveIndustryJobs(ctx context.Context, ownerID int64, ownerType string, jobs
 			nullTime(job.PauseDate), nullTime(job.CompletedDate), nullIfZero(job.CompletedCharacterId))
 	}
 	return sendBatch(ctx, batch)
+}
+
+// LoadActiveIndustryJobs returns the manufacturing and reaction jobs that
+// are running, paused, or done but not delivered yet, so their items are in
+// neither the hangars nor the lifetime totals. Only jobs installed by a
+// linked character count, from their own or their corporation's job list;
+// corpmates' jobs never do. A job saved for both a character and a
+// corporation counts once, with its most recently saved status. With
+// installerIDs nil, every linked character's jobs are returned.
+func LoadActiveIndustryJobs(ctx context.Context, installerIDs []int64) ([]worth.IndustryJob, error) {
+	conn, err := connectDB()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := conn.Query(ctx,
+		`SELECT installer_id, activity_id, blueprint_type_id, product_type_id, runs FROM (
+			SELECT DISTINCT ON (j.job_id) j.installer_id, j.activity_id, j.blueprint_type_id,
+				j.product_type_id, j.runs, j.status
+			FROM lifetime_indy.industry_jobs j
+			JOIN lifetime_indy.user_characters c ON c.character_id = j.installer_id
+			WHERE j.activity_id = ANY($1) AND j.product_type_id IS NOT NULL
+				AND ($2::bigint[] IS NULL OR j.installer_id = ANY($2))
+			ORDER BY j.job_id, j.updated_at DESC) latest
+		WHERE status IN ('active', 'paused', 'ready')`,
+		[]int{ActivityManufacturing, ActivityOldReaction, ActivityReaction}, installerIDs)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (worth.IndustryJob, error) {
+		var job worth.IndustryJob
+		var activityID int
+		err := row.Scan(&job.InstallerID, &activityID, &job.BlueprintTypeID, &job.ProductTypeID, &job.Runs)
+		job.Reaction = activityID != ActivityManufacturing
+		return job, err
+	})
 }

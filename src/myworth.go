@@ -3,6 +3,7 @@ package main
 import (
 	"MeadowWorksTools/src/auth"
 	"MeadowWorksTools/src/db"
+	"MeadowWorksTools/src/refresh"
 	"MeadowWorksTools/src/worth"
 	"context"
 	"log"
@@ -26,6 +27,9 @@ type WorthRow struct {
 	Liquid WorthPart
 	Assets WorthPart
 	Plex   WorthPart
+	// Industry is only on the net worth row: running jobs aren't earned
+	// or spent.
+	Industry *WorthPart
 }
 
 func newWorthRow(label string, split worth.Split) WorthRow {
@@ -34,6 +38,12 @@ func newWorthRow(label string, split worth.Split) WorthRow {
 		Assets: WorthPart{split.Assets, split.Percent(split.Assets)},
 		Plex:   WorthPart{split.Plex, split.Percent(split.Plex)},
 	}
+}
+
+func newNetWorthRow(label string, split worth.Split) WorthRow {
+	row := newWorthRow(label, split)
+	row.Industry = &WorthPart{split.Industry, split.Percent(split.Industry)}
+	return row
 }
 
 func renderMyWorth(w http.ResponseWriter, r *http.Request) {
@@ -75,14 +85,32 @@ func renderMyWorth(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "could not load saved assets: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	prices, err := db.LoadLatestJitaPrices(ctx, slices.Collect(maps.Keys(quantities)))
+	// running manufacturing and reaction jobs of the user's characters,
+	// corporation jobs included; empty while the SDE is still loading
+	outputs := map[int64]int64{}
+	industryLoading := false
+	if byInstaller, err := refresh.ActiveIndustry(ctx, characterIDs); err != nil {
+		log.Printf("renderMyWorth: active industry: %v", err)
+		industryLoading = true
+	} else {
+		for _, products := range byInstaller {
+			for typeID, quantity := range products {
+				outputs[typeID] += quantity
+			}
+		}
+	}
+
+	typeIDs := slices.Concat(slices.Collect(maps.Keys(quantities)), slices.Collect(maps.Keys(outputs)))
+	prices, err := db.LoadLatestJitaPrices(ctx, typeIDs)
 	if err != nil {
 		log.Printf("renderMyWorth: prices: %v", err)
 		http.Error(w, "could not load saved prices: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	assets, plex, unpriced := worth.ValueHoldings(quantities, prices)
-	netWorth := worth.Split{Liquid: liquid, Assets: assets, Plex: plex}
+	active, unpricedOutputs := worth.ValueOutputs(outputs, prices)
+	unpriced += unpricedOutputs
+	netWorth := worth.Split{Liquid: liquid, Assets: assets, Plex: plex, Industry: active}
 
 	snapshots, err := db.LoadNetworthSnapshots(ctx, owners)
 	if err != nil {
@@ -92,20 +120,21 @@ func renderMyWorth(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data := struct {
-		CharacterName string
-		Rows          []WorthRow
-		Since         time.Time
-		Corporations  int
-		Unpriced      int
-		Points        []worth.Point // net worth over time, oldest first
-		TrackingDays  int64
+		CharacterName   string
+		Rows            []WorthRow
+		Since           time.Time
+		Corporations    int
+		Unpriced        int
+		IndustryLoading bool          // the SDE isn't loaded, so jobs can't be valued yet
+		Points          []worth.Point // net worth over time, oldest first
+		TrackingDays    int64
 	}{CharacterName: sess.CharacterName,
 		Rows: []WorthRow{
 			newWorthRow("All-time ISK earned", earned),
 			newWorthRow("All-time ISK spent", spent),
-			newWorthRow("Current net worth", netWorth),
+			newNetWorthRow("Current net worth", netWorth),
 		},
-		Since: since, Corporations: len(corporationIDs), Unpriced: unpriced,
+		Since: since, Corporations: len(corporationIDs), Unpriced: unpriced, IndustryLoading: industryLoading,
 		Points: worth.Series(snapshots), TrackingDays: trackingDays(ctx, sess.UserID, walletBackfillDays)}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

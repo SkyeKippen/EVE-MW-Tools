@@ -46,3 +46,37 @@ func TestSeriesCarriesForwardMissingSnapshots(t *testing.T) {
 		}
 	}
 }
+
+func TestJobOutputs(t *testing.T) {
+	jobs := []IndustryJob{
+		{InstallerID: 1, BlueprintTypeID: 10, ProductTypeID: 100, Runs: 5},
+		{InstallerID: 1, Reaction: true, BlueprintTypeID: 20, ProductTypeID: 200, Runs: 2},
+		{InstallerID: 2, BlueprintTypeID: 10, ProductTypeID: 100, Runs: 1},
+		{InstallerID: 2, BlueprintTypeID: 30, ProductTypeID: 300, Runs: 1},
+	}
+	units := func(job IndustryJob) (int64, bool) {
+		switch {
+		case job.BlueprintTypeID == 10 && !job.Reaction:
+			return 10, true
+		case job.BlueprintTypeID == 20 && job.Reaction:
+			return 200, true
+		}
+		return 0, false
+	}
+	got, unknown := JobOutputs(jobs, units)
+	if unknown != 1 || got[1][100] != 50 || got[1][200] != 400 || got[2][100] != 10 || len(got[2]) != 1 {
+		t.Errorf("got %v, unknown %d", got, unknown)
+	}
+	value, unpriced := ValueOutputs(got[1], map[int64]float64{100: 2})
+	if value != 100 || unpriced != 1 {
+		t.Errorf("value %v, unpriced %d", value, unpriced)
+	}
+}
+
+func TestSeriesCountsIndustry(t *testing.T) {
+	h0 := time.Date(2026, 12, 12, 8, 0, 0, 0, time.UTC)
+	points := Series([]Snapshot{{OwnerID: 1, TakenAt: h0, Split: Split{Liquid: 10, Industry: 5}}})
+	if points[0].Industry != 5 || points[0].NetWorth != 15 {
+		t.Errorf("got %+v", points[0])
+	}
+}

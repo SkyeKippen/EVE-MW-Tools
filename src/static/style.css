@@ -15,6 +15,7 @@
     --pending: #a16207;
     --claimed: #c2410c;
     --plex: #7c3aed;
+    --industry: #0e7490;
     --highlight: #c2410c;    /* orange for a figure to notice; the dark theme's line orange */
     --switch-off: #4b5563;
     --bad: #b91c1c;
@@ -42,6 +43,7 @@
         --pending: #facc15;
         --claimed: #fb923c;
         --plex: #c084fc;
+        --industry: #22d3ee;
         --highlight: #e18000;
         --switch-off: #374151;
         --bad: #f87171;

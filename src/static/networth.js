@@ -1,5 +1,6 @@
 // Draws the net worth chart on My Worth from the points the page embeds:
-// net worth, and its liquid, assets and PLEX parts, over time.
+// net worth, and its liquid, assets, PLEX and active industry parts, over
+// time.
 (function () {
     const pointsEl = document.getElementById("networth-points");
     const points = pointsEl ? JSON.parse(pointsEl.textContent || "[]") || [] : [];
@@ -50,6 +51,7 @@
                 line("Liquid", "liquid", token("--good"), 2),
                 line("Assets", "assets", token("--pending"), 2),
                 line("PLEX", "plex", token("--plex"), 2),
+                line("Active Industry", "industry", token("--industry"), 2),
             ],
         },
         options: {

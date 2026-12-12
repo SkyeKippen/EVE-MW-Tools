@@ -43,11 +43,11 @@ func SaveNetworthSnapshot(ctx context.Context, owner HoldingOwner, takenAt time.
 		return err
 	}
 	_, err = conn.Exec(ctx,
-		`INSERT INTO lifetime_indy.networth_snapshots (owner_id, owner_type, taken_at, liquid, assets, plex, unpriced_types)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		`INSERT INTO lifetime_indy.networth_snapshots (owner_id, owner_type, taken_at, liquid, assets, plex, industry, unpriced_types)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		ON CONFLICT (owner_id, taken_at) DO UPDATE SET owner_type = $2, liquid = $4, assets = $5, plex = $6,
-		unpriced_types = $7`,
-		owner.ID, owner.Type, takenAt, split.Liquid, split.Assets, split.Plex, unpricedTypes)
+		industry = $7, unpriced_types = $8`,
+		owner.ID, owner.Type, takenAt, split.Liquid, split.Assets, split.Plex, split.Industry, unpricedTypes)
 	return err
 }
 
@@ -58,7 +58,7 @@ func LoadNetworthSnapshots(ctx context.Context, ownerIDs []int64) ([]worth.Snaps
 		return nil, err
 	}
 	rows, err := conn.Query(ctx,
-		`SELECT owner_id, taken_at, liquid::float8, assets::float8, plex::float8
+		`SELECT owner_id, taken_at, liquid::float8, assets::float8, plex::float8, industry::float8
 		FROM lifetime_indy.networth_snapshots WHERE owner_id = ANY($1)
 		ORDER BY taken_at, owner_id`, ownerIDs)
 	if err != nil {
@@ -66,7 +66,7 @@ func LoadNetworthSnapshots(ctx context.Context, ownerIDs []int64) ([]worth.Snaps
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (worth.Snapshot, error) {
 		var s worth.Snapshot
-		err := row.Scan(&s.OwnerID, &s.TakenAt, &s.Liquid, &s.Assets, &s.Plex)
+		err := row.Scan(&s.OwnerID, &s.TakenAt, &s.Liquid, &s.Assets, &s.Plex, &s.Industry)
 		return s, err
 	})
 }

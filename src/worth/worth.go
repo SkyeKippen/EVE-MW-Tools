@@ -13,11 +13,15 @@ type Split struct {
 	Liquid float64 // ISK itself
 	Assets float64 // items, at their Jita sell price
 	Plex   float64 // PLEX, at its sell price
+	// Industry is what running manufacturing and reaction jobs will make,
+	// at its Jita sell price: items that have left the hangars as inputs
+	// and aren't back as products yet.
+	Industry float64
 }
 
-// Total is the three parts together.
+// Total is the parts together.
 func (s Split) Total() float64 {
-	return s.Liquid + s.Assets + s.Plex
+	return s.Liquid + s.Assets + s.Plex + s.Industry
 }
 
 // Percent gives part as a percentage of the total, or 0 when the total is 0.
@@ -47,6 +51,47 @@ func ValueHoldings(quantities map[int64]int64, prices map[int64]float64) (assets
 	return assets, plex, unpriced
 }
 
+// IndustryJob is a running manufacturing or reaction job.
+type IndustryJob struct {
+	InstallerID     int64
+	Reaction        bool
+	BlueprintTypeID int64
+	ProductTypeID   int64
+	Runs            int64
+}
+
+// UnitsPerRun says how many items one run of the job makes, and false when
+// the blueprint or product isn't known.
+type UnitsPerRun func(job IndustryJob) (int64, bool)
+
+// JobOutputs adds up what the jobs will make, per installer and product
+// type. Jobs whose units per run aren't known are left out and counted in
+// unknown.
+func JobOutputs(jobs []IndustryJob, units UnitsPerRun) (byInstaller map[int64]map[int64]int64, unknown int) {
+	byInstaller = map[int64]map[int64]int64{}
+	for _, job := range jobs {
+		perRun, ok := units(job)
+		if !ok {
+			unknown++
+			continue
+		}
+		products := byInstaller[job.InstallerID]
+		if products == nil {
+			products = map[int64]int64{}
+			byInstaller[job.InstallerID] = products
+		}
+		products[job.ProductTypeID] += job.Runs * perRun
+	}
+	return byInstaller, unknown
+}
+
+// ValueOutputs prices what jobs will make, like ValueHoldings but as one
+// amount. Types with no price are left out and counted in unpriced.
+func ValueOutputs(quantities map[int64]int64, prices map[int64]float64) (value float64, unpriced int) {
+	assets, plex, unpriced := ValueHoldings(quantities, prices)
+	return assets + plex, unpriced
+}
+
 // Snapshot is what one character or corporation held at one time.
 type Snapshot struct {
 	OwnerID int64
@@ -60,6 +105,7 @@ type Point struct {
 	Liquid   float64   `json:"liquid"`
 	Assets   float64   `json:"assets"`
 	Plex     float64   `json:"plex"`
+	Industry float64   `json:"industry"`
 	NetWorth float64   `json:"netWorth"`
 }
 
@@ -79,8 +125,9 @@ func Series(snapshots []Snapshot) []Point {
 			p.Liquid += split.Liquid
 			p.Assets += split.Assets
 			p.Plex += split.Plex
+			p.Industry += split.Industry
 		}
-		p.NetWorth = p.Liquid + p.Assets + p.Plex
+		p.NetWorth = p.Liquid + p.Assets + p.Plex + p.Industry
 		points = append(points, p)
 	}
 	return points
