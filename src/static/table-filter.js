@@ -1,4 +1,3 @@
-// Ported from QS-Indy (src/static/table-filter.js).
 // Adds a row of filter boxes under the header of any table marked
 // data-table-filter, one per column that has a heading, so each box sits in
 // its column and matches its width. As the user types, rows whose cells do
@@ -27,7 +26,8 @@
         // The number a cell stands for. The title holds the full value behind
         // an abbreviated one (5.0M), so it is read first. "Inf" (an original
         // blueprint's unlimited runs) counts as infinity, so it sorts above
-        // every copy and passes ">600". Cells with no number give NaN.
+        // every copy; comparison filters leave it out. Cells with no number
+        // give NaN.
         function cellNumber(cell) {
             const text = (cell.title || cell.textContent).replace(/,/g, "");
             if (/\binf\b/i.test(text)) return Infinity;
@@ -85,6 +85,20 @@
         pin();
         window.addEventListener("resize", pin);
 
+        // A .table-wrap-sticky box scrolls inside itself (see style.css).
+        // Make it end at the bottom of the window, so the whole table, its
+        // sideways scrollbar included, is on screen without scrolling the
+        // page. Never shorter than 320px, so short windows still see rows.
+        const wrap = table.closest(".table-wrap-sticky");
+        function fit() {
+            const top = wrap.getBoundingClientRect().top + window.scrollY;
+            wrap.style.maxHeight = Math.max(320, window.innerHeight - top - 16) + "px";
+        }
+        if (wrap) {
+            fit();
+            window.addEventListener("resize", fit);
+        }
+
         const noMatch = document.createElement("tr");
         noMatch.innerHTML = '<td class="empty">No rows match the filters.</td>';
         noMatch.firstChild.colSpan = headRow.cells.length;
@@ -123,7 +137,12 @@
             let shown = 0;
             rows.forEach(function (row, i) {
                 const match = terms.every(function (term) {
-                    if (term.op) return compare[term.op](cellNum[i][term.col], term.value);
+                    // "Inf" (an original's unlimited runs) never passes a
+                    // comparison, so ">600" lists only copies.
+                    if (term.op) {
+                        const n = cellNum[i][term.col];
+                        return isFinite(n) && compare[term.op](n, term.value);
+                    }
                     const cell = cellText[i][term.col] || "";
                     if (term.exact) return cell.replace(/%/g, "").trim() === term.text;
                     return cell.includes(term.text);
