@@ -46,11 +46,20 @@
     <section class="card">
         <h3>Net worth over time</h3>
         {{if .Points}}
+        <div class="networth-window" id="networth-window" hidden>
+            <label>From <input type="date" id="networth-from"></label>
+            <label>To <input type="date" id="networth-to"></label>
+            <span class="networth-presets">
+                <button type="button" class="btn btn-secondary btn-sm" data-days="7">Last week</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-days="30">Last 30 days</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-days="all">All</button>
+            </span>
+        </div>
         <div class="networth-chart"><canvas id="networth-chart" aria-label="Net worth, liquid, assets, PLEX and active industry over time"></canvas></div>
         {{else}}
         <p class="muted">No snapshots yet. One is taken every hour, after your wallets and assets are saved.</p>
         {{end}}
-        <p class="muted hint">Snapshots are taken hourly from the same saved wallets, assets and prices as Current net worth. A character or corporation that couldn't be read in some hour counts with its last snapshot.</p>
+        <p class="muted hint">Snapshots are taken hourly from the same saved wallets, assets and prices as Current net worth. A character or corporation that couldn't be read in some hour counts with its last snapshot. The graph starts on 18 Oct 2026, when PLEX began to be tracked on its own; the window shows at least a week.</p>
     </section>
 
     <div class="page-head">

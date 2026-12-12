@@ -80,3 +80,14 @@ func TestSeriesCountsIndustry(t *testing.T) {
 		t.Errorf("got %+v", points[0])
 	}
 }
+
+func TestFrom(t *testing.T) {
+	at := func(d int) time.Time { return time.Date(2026, 10, d, 0, 0, 0, 0, time.UTC) }
+	points := []Point{{Time: at(10)}, {Time: at(18)}, {Time: at(20)}}
+	if got := From(points, at(18)); len(got) != 2 || !got[0].Time.Equal(at(18)) {
+		t.Errorf("got %v", got)
+	}
+	if got := From(points, at(21)); got == nil || len(got) != 0 {
+		t.Errorf("all before start: got %#v", got)
+	}
+}

@@ -109,6 +109,21 @@ type Point struct {
 	NetWorth float64   `json:"netWorth"`
 }
 
+// HistoryStart is the earliest time the net worth graph shows. Snapshots
+// before it were imported from the old Stockpile Manager, which counted
+// PLEX inside assets, so they can't show PLEX on its own.
+var HistoryStart = time.Date(2026, time.October, 18, 0, 0, 0, 0, time.UTC)
+
+// From drops the points before start; points are oldest first.
+func From(points []Point, start time.Time) []Point {
+	for i, p := range points {
+		if !p.Time.Before(start) {
+			return points[i:]
+		}
+	}
+	return []Point{}
+}
+
 // Series totals snapshots (oldest first) into one point per time. An owner
 // with no snapshot at some time counts with their last one, so a refresh
 // that couldn't read them doesn't show as a drop in net worth.

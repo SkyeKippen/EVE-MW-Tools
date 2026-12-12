@@ -7,6 +7,33 @@
     margin-bottom: 12px;
 }
 
+.networth-window {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    margin-bottom: 12px;
+    color: var(--muted);
+}
+
+.networth-window[hidden] { display: none; }
+
+.networth-window input[type="date"] {
+    margin-left: 6px;
+    padding: 4px 8px;
+    font: inherit;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    color-scheme: light dark;
+}
+
+.networth-presets {
+    display: inline-flex;
+    gap: 6px;
+}
+
 @media (max-width: 640px) {
     .networth-chart { height: 300px; }
 }

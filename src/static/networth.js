@@ -26,14 +26,41 @@
     const token = (name) => css.getPropertyValue(name).trim();
     const times = points.map((p) => Date.parse(p.time));
 
+    // The window shows the points from the start of its From day to the end
+    // of its To day, local time, and is never shorter than minWindowDays.
+    const minWindowDays = 7;
+    const dayKey = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" +
+        String(d.getDate()).padStart(2, "0");
+    const parseDay = (key) => {
+        const [y, m, d] = key.split("-").map(Number);
+        return new Date(y, m - 1, d);
+    };
+    const addDays = (key, n) => {
+        const d = parseDay(key);
+        d.setDate(d.getDate() + n);
+        return dayKey(d);
+    };
+    const firstDay = dayKey(new Date(times[0]));
+    const lastDay = dayKey(new Date(times[times.length - 1]));
+    let windowStart = times[0];
+    let windowEnd = times[times.length - 1];
+
+    function visible() {
+        const shown = [];
+        times.forEach((t, i) => {
+            if (t >= windowStart && t <= windowEnd) shown.push(i);
+        });
+        return shown;
+    }
+
     function line(label, key, color, width) {
         return {
             label,
-            data: points.map((p, i) => ({x: times[i], y: p[key]})),
+            key,
+            data: [],
             borderColor: color,
             backgroundColor: color,
             borderWidth: width,
-            pointRadius: points.length > 48 ? 0 : 2,
             pointHoverRadius: 4,
             tension: 0,
         };
@@ -41,9 +68,8 @@
 
     const dateFormat = new Intl.DateTimeFormat(undefined, {day: "numeric", month: "short"});
     const dateTimeFormat = new Intl.DateTimeFormat(undefined, {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});
-    const span = times[times.length - 1] - times[0];
 
-    new Chart(canvas, {
+    const chart = new Chart(canvas, {
         type: "line",
         data: {
             datasets: [
@@ -62,13 +88,13 @@
             scales: {
                 x: {
                     type: "linear",
-                    min: times[0],
-                    max: times[times.length - 1],
+                    min: windowStart,
+                    max: windowEnd,
                     grid: {display: false},
                     ticks: {
                         color: token("--muted"),
                         maxTicksLimit: 8,
-                        callback: (v) => (span > 2 * 86400e3 ? dateFormat : dateTimeFormat).format(v),
+                        callback: (v) => (windowEnd - windowStart > 2 * 86400e3 ? dateFormat : dateTimeFormat).format(v),
                     },
                 },
                 y: {
@@ -87,4 +113,60 @@
             },
         },
     });
+
+    // Draws only the points in the window, so the y axis fits them.
+    function redraw() {
+        const shown = visible();
+        chart.data.datasets.forEach((dataset) => {
+            dataset.data = shown.map((i) => ({x: times[i], y: points[i][dataset.key]}));
+            dataset.pointRadius = shown.length > 48 ? 0 : 2;
+        });
+        chart.options.scales.x.min = windowStart;
+        chart.options.scales.x.max = windowEnd;
+        chart.update();
+    }
+
+    const controls = document.getElementById("networth-window");
+    const fromInput = document.getElementById("networth-from");
+    const toInput = document.getElementById("networth-to");
+    // With less than a week saved there's nothing to narrow down.
+    if (!controls || !fromInput || !toInput || addDays(firstDay, minWindowDays) > lastDay) {
+        redraw();
+        return;
+    }
+    controls.hidden = false;
+    fromInput.min = firstDay;
+    fromInput.max = addDays(lastDay, -minWindowDays);
+    toInput.min = addDays(firstDay, minWindowDays);
+    toInput.max = lastDay;
+
+    const clamp = (key, min, max) => (key < min ? min : key > max ? max : key);
+
+    // Sets the window to the days, keeping it inside what's saved and at
+    // least minWindowDays long; moved says which end the user changed, so
+    // the other end gives way.
+    function setWindow(from, to, moved) {
+        from = clamp(from || firstDay, firstDay, fromInput.max);
+        to = clamp(to || lastDay, toInput.min, lastDay);
+        if (addDays(from, minWindowDays) > to) {
+            if (moved === "to") from = addDays(to, -minWindowDays);
+            else to = addDays(from, minWindowDays);
+        }
+        fromInput.value = from;
+        toInput.value = to;
+        windowStart = Math.max(times[0], parseDay(from).getTime());
+        windowEnd = Math.min(times[times.length - 1], parseDay(addDays(to, 1)).getTime() - 1);
+        redraw();
+    }
+
+    fromInput.addEventListener("change", () => setWindow(fromInput.value, toInput.value, "from"));
+    toInput.addEventListener("change", () => setWindow(fromInput.value, toInput.value, "to"));
+    controls.querySelectorAll("[data-days]").forEach((button) => {
+        button.addEventListener("click", () => {
+            const days = button.dataset.days;
+            if (days === "all") setWindow(firstDay, lastDay);
+            else setWindow(addDays(lastDay, -Number(days)), lastDay, "to");
+        });
+    });
+    setWindow(firstDay, lastDay);
 })();
