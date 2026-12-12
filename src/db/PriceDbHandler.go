@@ -1,6 +1,7 @@
 package db
 
 import (
+	"MeadowWorksTools/src/fixedprices"
 	"MeadowWorksTools/src/mining"
 	"MeadowWorksTools/src/prices"
 	"context"
@@ -45,8 +46,10 @@ func LatestPriceDay(ctx context.Context) (time.Time, error) {
 	return *day, nil
 }
 
-// LoadJitaSellPrices returns every saved daily price of the materials.
-func LoadJitaSellPrices(ctx context.Context, typeIDs []int64) (mining.PriceBook, error) {
+// LoadJitaSellPrices returns every saved daily Jita sell price of the
+// items, with the fixed prices set on the Admin page applied over them (see
+// fixedprices.Book).
+func LoadJitaSellPrices(ctx context.Context, typeIDs []int64) (mining.Prices, error) {
 	conn, err := connectDB()
 	if err != nil {
 		return nil, err
@@ -69,7 +72,14 @@ func LoadJitaSellPrices(ctx context.Context, typeIDs []int64) (mining.PriceBook,
 		}
 		book[typeID] = append(book[typeID], price)
 	}
-	return book, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	changes, err := LoadFixedPriceChanges(ctx, typeIDs)
+	if err != nil {
+		return nil, err
+	}
+	return fixedprices.NewBook(book, changes), nil
 }
 
 // LoadMinedDays returns how much of each ore type the characters mined each

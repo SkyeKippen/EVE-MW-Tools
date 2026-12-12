@@ -18,6 +18,7 @@
         <div class="actions">
             <a class="btn btn-secondary" href="/characters">My Characters</a>
             <a class="btn btn-secondary" href="/characters/add">Add Alt Character</a>
+            {{if .IsAdmin}}<a class="btn btn-secondary" href="/admin/prices">Admin: Fixed Prices</a>{{end}}
             <form action="/auth/logout" method="post">
                 <button class="btn btn-secondary" type="submit">Log out</button>
             </form>

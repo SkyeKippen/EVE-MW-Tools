@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+{{template "head"}}
+    <link rel="stylesheet" href="{{static "market.css"}}">
+</head>
+<body>
+
+{{template "header" "admin"}}
+
+<main class="page">
+    <div class="page-head">
+        <h2>Admin: Fixed Prices</h2>
+        <p class="muted">A fixed price wins over the daily Jita sell price everywhere things are valued: Stockpiles, My Worth, the net worth graph, the Shopping List, Manufacturing and Mining. Use it for items such as Titans and supercarriers that rarely have a Jita price worth using.
+            A change applies from today (UTC) on and never rewrites the past: saved net worth points and already valued jobs keep their values, and earlier days keep the Jita price they had. Something delivered before any price existed is valued at the first fixed price. The Prices and Import pages still show only real market orders.</p>
+    </div>
+
+    {{if .Message}}<p class="notice notice-good" role="status">{{.Message}}</p>{{end}}
+    {{if .Error}}<p class="notice notice-bad" role="alert">{{.Error}}</p>{{end}}
+
+    <form method="post" action="/admin/prices/set" class="card form">
+        <h3>{{if .Form.TypeID}}Set the fixed price of {{.Form.Name}}{{else}}Set a fixed price{{end}}</h3>
+        <label for="fixed-item">Item</label>
+        <div class="autocomplete">
+            <input type="text" id="fixed-item" name="name" value="{{.Form.Name}}" placeholder="Type 3 or more letters of the item name" required
+                   autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="fixed-item-suggestions"
+                   data-suggest="/stockpiles/item-suggestions" data-value-input="fixed-type-id">
+            <ul class="autocomplete-list" id="fixed-item-suggestions" role="listbox" hidden></ul>
+        </div>
+        <input type="hidden" id="fixed-type-id" name="type_id" value="{{if .Form.TypeID}}{{.Form.TypeID}}{{end}}">
+        <label for="fixed-price">Price <span class="muted">(ISK each, e.g. 75b, 750m or 75,000,000,000)</span></label>
+        <input type="text" id="fixed-price" name="price" value="{{.Form.Price}}" required inputmode="decimal">
+        <label for="fixed-note">Note <span class="muted">(optional, e.g. where the price came from)</span></label>
+        <input type="text" id="fixed-note" name="note" value="{{.Form.Note}}" maxlength="200">
+        <div class="actions">
+            <button class="btn btn-primary" type="submit">Save</button>
+            {{if .Form.TypeID}}<a class="btn btn-secondary" href="/admin/prices">Cancel</a>{{end}}
+        </div>
+    </form>
+
+    <h3>Fixed prices in use</h3>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr><th>Item</th><th class="num">Fixed price <span class="unit">ISK</span></th><th class="num">Latest Jita sell <span class="unit">ISK</span></th><th>Since</th><th>Note</th><th></th></tr>
+            </thead>
+            <tbody>
+            {{range .Rows}}
+                <tr>
+                    <td><a href="/prices?type_id={{.TypeID}}"><strong class="pilot">{{or .Name (printf "Type %d" .TypeID)}}</strong></a></td>
+                    <td class="num">{{isk .Price}}</td>
+                    <td class="num">{{if .Jita}}{{price (deref .Jita)}}{{else}}<span class="muted">&ndash;</span>{{end}}</td>
+                    <td>{{.Since.Format "2006-01-02"}}{{if .SetBy}} <span class="muted">by {{.SetBy}}</span>{{end}}</td>
+                    <td>{{.Note}}</td>
+                    <td>
+                        <div class="actions row-buttons">
+                            <a class="btn btn-secondary btn-sm" href="/admin/prices?edit={{.TypeID}}">Edit</a>
+                            <form method="post" action="/admin/prices/remove" onsubmit="return confirm('Remove the fixed price of {{.Name}}? It goes back to its Jita price from today.')">
+                                <input type="hidden" name="type_id" value="{{.TypeID}}">
+                                <button class="btn btn-bad btn-sm" type="submit">Remove</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+            {{else}}
+                <tr><td class="empty" colspan="6">No fixed prices yet.</td></tr>
+            {{end}}
+            </tbody>
+        </table>
+    </div>
+
+    {{if .History}}
+    <h3>History</h3>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr><th>From</th><th>Item</th><th class="num">Fixed price <span class="unit">ISK</span></th><th>Note</th><th>Set by</th></tr>
+            </thead>
+            <tbody>
+            {{range .History}}
+                <tr>
+                    <td>{{.From.Format "2006-01-02"}}</td>
+                    <td>{{or .Name (printf "Type %d" .TypeID)}}</td>
+                    <td class="num">{{if .Price}}{{isk (deref .Price)}}{{else}}<span class="muted">removed, back to Jita</span>{{end}}</td>
+                    <td>{{.Note}}</td>
+                    <td>{{.SetBy}} <span class="muted">{{.SetAt.UTC.Format "2006-01-02 15:04"}} UTC</span></td>
+                </tr>
+            {{end}}
+            </tbody>
+        </table>
+    </div>
+    {{end}}
+</main>
+
+{{template "footer"}}
+<script src="{{static "autocomplete.js"}}"></script>
+</body>
+</html>

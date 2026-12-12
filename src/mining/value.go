@@ -58,6 +58,12 @@ type DatedPrice struct {
 // PriceBook holds each material's saved daily prices, oldest first.
 type PriceBook map[int64][]DatedPrice
 
+// Prices gives each material's price on a day: a PriceBook, or one with
+// fixed prices applied over it.
+type Prices interface {
+	Closest(typeID int64, date time.Time) (float64, bool)
+}
+
 // Closest returns the material's price on the saved day nearest to date,
 // taking the earlier day on a tie, and false when it has no prices at all.
 func (book PriceBook) Closest(typeID int64, date time.Time) (float64, bool) {
@@ -80,7 +86,7 @@ func (book PriceBook) Closest(typeID int64, date time.Time) (float64, bool) {
 
 // UnitValue is what one unit of ore refines into, valued at the prices
 // closest to date, and false when a material has no price.
-func (recipe Recipe) UnitValue(book PriceBook, date time.Time) (float64, bool) {
+func (recipe Recipe) UnitValue(book Prices, date time.Time) (float64, bool) {
 	value := 0.0
 	for typeID, quantity := range recipe {
 		price, ok := book.Closest(typeID, date)
@@ -106,7 +112,7 @@ type MinedDay struct {
 // on the days it was mined. Mining of an ore type with no recipe, or with a
 // material that has no price, is left out of Value and counted in
 // UnpricedQuantity.
-func AddValues(totals []OreTotal, days []MinedDay, recipes map[int64]Recipe, book PriceBook) {
+func AddValues(totals []OreTotal, days []MinedDay, recipes map[int64]Recipe, book Prices) {
 	index := make(map[string]int, len(totals))
 	for i, total := range totals {
 		index[total.BaseOre] = i

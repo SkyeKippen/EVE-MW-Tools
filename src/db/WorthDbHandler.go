@@ -2,6 +2,7 @@ package db
 
 import (
 	"MeadowWorksTools/src/esi"
+	"MeadowWorksTools/src/fixedprices"
 	"MeadowWorksTools/src/worth"
 	"context"
 	"time"
@@ -197,29 +198,17 @@ func LoadHeldTypeIDs(ctx context.Context) ([]int64, error) {
 	return pgx.CollectRows(rows, pgx.RowTo[int64])
 }
 
-// LoadLatestJitaPrices returns each type's most recently saved Jita sell
-// price.
+// LoadLatestJitaPrices returns each type's price for valuing it now: its
+// fixed price from the Admin page when it has one, else its most recently
+// saved Jita sell price.
 func LoadLatestJitaPrices(ctx context.Context, typeIDs []int64) (map[int64]float64, error) {
-	conn, err := connectDB()
+	prices, err := LoadLatestJitaPricesOnly(ctx, typeIDs)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := conn.Query(ctx,
-		`SELECT DISTINCT ON (type_id) type_id, sell_price::float8 FROM lifetime_indy.jita_sell_prices
-		WHERE type_id = ANY($1) ORDER BY type_id, price_date DESC`,
-		typeIDs)
+	changes, err := LoadFixedPriceChanges(ctx, typeIDs)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	prices := map[int64]float64{}
-	for rows.Next() {
-		var typeID int64
-		var price float64
-		if err := rows.Scan(&typeID, &price); err != nil {
-			return nil, err
-		}
-		prices[typeID] = price
-	}
-	return prices, rows.Err()
+	return fixedprices.Latest(prices, changes), nil
 }

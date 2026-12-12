@@ -173,6 +173,9 @@ func main() {
 	http.HandleFunc("/worth", auth.RequireAuth(renderMyWorth))
 	http.HandleFunc("/import", auth.RequireAuth(renderImport))
 	http.HandleFunc("/prices", auth.RequireAuth(renderPrices))
+	http.HandleFunc("/admin/prices", requireAdmin(renderAdminPrices))
+	http.HandleFunc("/admin/prices/set", requireAdmin(handleSetFixedPrice))
+	http.HandleFunc("/admin/prices/remove", requireAdmin(handleRemoveFixedPrice))
 
 	http.HandleFunc("/auth/login", auth.HandleLogin)
 	http.HandleFunc("/auth/callback", auth.HandleCallback)
@@ -213,10 +216,12 @@ func renderBase(w http.ResponseWriter, r *http.Request) {
 		CharacterName string
 		RequiredScope string
 		AddAlt        bool
+		IsAdmin       bool
 		ScopeChoices  []auth.ScopeChoice
 	}{LoggedIn: loggedIn, RequiredScope: auth.RequiredScope, ScopeChoices: auth.ScopeChoices()}
 	if loggedIn {
 		data.CharacterName = sess.CharacterName
+		data.IsAdmin = isAdmin(r.Context(), sess)
 	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
