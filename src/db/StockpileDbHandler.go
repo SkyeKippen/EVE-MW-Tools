@@ -20,7 +20,9 @@ func ListStockpiles(ctx context.Context, userID int64) ([]stockpile.Stockpile, e
 		return nil, err
 	}
 	rows, err := conn.Query(ctx,
-		`SELECT stockpile_id, name, created_by_name, coalesce(place_id, 0), coalesce(solar_system_id, 0)
+		`SELECT stockpile_id, name, created_by_name, coalesce(place_id, 0), coalesce(solar_system_id, 0),
+			coalesce(container_kind, ''), coalesce(container_owner_id, 0), coalesce(container_item_id, 0),
+			coalesce(container_division, 0), container_label
 		FROM lifetime_indy.stockpiles
 		WHERE user_id = $1`, userID)
 	if err != nil {
@@ -29,7 +31,12 @@ func ListStockpiles(ctx context.Context, userID int64) ([]stockpile.Stockpile, e
 	var placeIDs, systemIDs []int64
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (stockpile.Stockpile, error) {
 		var s stockpile.Stockpile
-		err := row.Scan(&s.StockpileId, &s.Name, &s.CreatedByName, &s.Place.LocationID, &s.System.ID)
+		var c stockpile.Container
+		err := row.Scan(&s.StockpileId, &s.Name, &s.CreatedByName, &s.Place.LocationID, &s.System.ID,
+			&c.Kind, &c.OwnerID, &c.ItemID, &c.Division, &c.Label)
+		if c.Kind != "" {
+			s.Container = &c
+		}
 		s.SystemWide = s.System.ID != 0
 		if s.SystemWide {
 			systemIDs = append(systemIDs, s.System.ID)
@@ -89,18 +96,22 @@ func ListStockpiles(ctx context.Context, userID int64) ([]stockpile.Stockpile, e
 	return list, nil
 }
 
-// CreateStockpile makes a stockpile for the user at a saved place, and
-// returns its ID. It's stockpile.ErrNotFound when the place isn't saved.
-func CreateStockpile(ctx context.Context, userID int64, name string, placeID, createdByID int64, createdByName string) (int64, error) {
+// CreateStockpile makes a stockpile for the user at a saved place, counting
+// only the container there unless it's nil, and returns its ID. It's
+// stockpile.ErrNotFound when the place isn't saved.
+func CreateStockpile(ctx context.Context, userID int64, name string, placeID int64, c *stockpile.Container, createdByID int64, createdByName string) (int64, error) {
 	conn, err := connectDB()
 	if err != nil {
 		return 0, err
 	}
+	kind, owner, item, division, label := containerColumns(c)
 	var id int64
 	err = conn.QueryRow(ctx,
-		`INSERT INTO lifetime_indy.stockpiles (user_id, name, place_id, created_by_character_id, created_by_name)
-		VALUES ($1, $2, $3, $4, $5)
-		RETURNING stockpile_id`, userID, name, placeID, createdByID, createdByName).Scan(&id)
+		`INSERT INTO lifetime_indy.stockpiles (user_id, name, place_id, created_by_character_id, created_by_name,
+			container_kind, container_owner_id, container_item_id, container_division, container_label)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		RETURNING stockpile_id`, userID, name, placeID, createdByID, createdByName,
+		kind, owner, item, division, label).Scan(&id)
 	if isForeignKeyViolation(err) {
 		return 0, stockpile.ErrNotFound
 	}
@@ -128,7 +139,8 @@ func CreateSystemStockpile(ctx context.Context, userID int64, name string, syste
 }
 
 // MakeStockpileSystemWide turns one of the user's stockpiles at a place
-// into one counting its whole system, keeping its items. It's
+// into one counting its whole system, keeping its items and dropping any
+// container it was narrowed to. It's
 // stockpile.ErrNotFound when the stockpile isn't the user's, is already
 // system-wide, or its place's system isn't known yet.
 func MakeStockpileSystemWide(ctx context.Context, userID, stockpileID int64) error {
@@ -137,7 +149,9 @@ func MakeStockpileSystemWide(ctx context.Context, userID, stockpileID int64) err
 		return err
 	}
 	tag, err := conn.Exec(ctx,
-		`UPDATE lifetime_indy.stockpiles s SET solar_system_id = p.solar_system_id, place_id = NULL
+		`UPDATE lifetime_indy.stockpiles s SET solar_system_id = p.solar_system_id, place_id = NULL,
+			container_kind = NULL, container_owner_id = NULL, container_item_id = NULL, container_division = NULL,
+			container_label = ''
 		FROM lifetime_indy.places p
 		WHERE p.location_id = s.place_id AND p.solar_system_id IS NOT NULL
 			AND s.stockpile_id = $1 AND s.user_id = $2`, stockpileID, userID)

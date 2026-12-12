@@ -32,15 +32,19 @@
                 <span role="columnheader">System</span>
                 <span role="columnheader" class="num">Items</span>
             </div>
-            {{range .Stockpiles}}
+            {{range $stockpile := .Stockpiles}}
             <details class="stockpile" id="stockpile-{{.StockpileId}}"{{if eq .StockpileId $.Open}} open{{end}}>
                 <summary class="stockpile-row" role="row">
                     <span role="cell" class="stockpile-name">{{.Name}}</span>
-                    <span role="cell">{{if .SystemWide}}<span class="badge badge-kind badge-system">Whole System</span>{{else}}{{.Place.DisplayName}}{{end}}</span>
+                    <span role="cell">{{if .SystemWide}}<span class="badge badge-kind badge-system">Whole System</span>{{else}}{{.Place.DisplayName}}{{with .Container}}
+                        <span class="container-line">{{if .Missing}}<span class="badge badge-missing" title="{{.Label}} isn't at this station or structure any more">Container not found</span>{{else}}{{.Label}}{{end}}</span>{{end}}{{end}}</span>
                     <span role="cell">{{.System.Name}} <span class="unit">{{.System.Region}}</span></span>
                     <span role="cell" class="num">{{len .Items}}</span>
                 </summary>
                 <div class="stockpile-body">
+                    {{with .Container}}{{if .Missing}}
+                    <p class="notice notice-bad" role="alert">Container not found: {{if .Label}}{{.Label}}{{else}}the container this stockpile counts{{end}} isn't at {{$stockpile.Place.DisplayName}} in the latest saved assets. It may have been moved, repackaged or destroyed, or its owner's assets haven't been saved yet. Use Change Container to pick another, or count the whole station or structure.</p>
+                    {{end}}{{end}}
                     <table class="sortable{{if .SystemWide}} system-wide{{end}}">
                         <thead>
                             <tr>
@@ -49,12 +53,14 @@
                                 <th class="num" data-sort="number">Wanted</th>
                                 {{if .SystemWide}}
                                 <th class="num" data-sort="number" title="How many are anywhere in {{.System.Name}} now, in your characters' and corporations' hangars at every station and structure. Use the arrow by an item to see each one.">In System</th>
+                                {{else if .Container}}
+                                <th class="num" data-sort="number" title="How many are in {{.Container.Label}} now, including in containers inside it">In Container</th>
                                 {{else}}
                                 <th class="num" data-sort="number" title="How many are at {{.Place.DisplayName}} now, in your characters' and corporations' hangars">In Station</th>
                                 {{end}}
                                 <th class="num" data-sort="number" title="How many more are needed to reach Wanted">Missing</th>
-                                <th data-sort="number" title="How much of Wanted is {{if .SystemWide}}in the system{{else}}in station{{end}}">Level</th>
-                                <th class="num" data-sort="number" title="What {{if .SystemWide}}In System{{else}}In Station{{end}} is worth at the Jita sell price">Stockpile Value</th>
+                                <th data-sort="number" title="How much of Wanted is {{if .SystemWide}}in the system{{else if .Container}}in the container{{else}}in station{{end}}">Level</th>
+                                <th class="num" data-sort="number" title="What {{if .SystemWide}}In System{{else if .Container}}In Container{{else}}In Station{{end}} is worth at the Jita sell price">Stockpile Value</th>
                                 <th class="num" data-sort="number" title="What Missing would cost at the Jita sell price">Missing Value</th>
                                 <th></th>
                             </tr>
@@ -116,10 +122,20 @@
                     <div class="actions stockpile-actions">
                         <button class="btn btn-primary btn-sm" type="button" data-open-dialog="add-item"
                                 data-stockpile-id="{{.StockpileId}}" data-stockpile-name="{{.Name}}">Add Item</button>
-                        <span class="muted">{{if .SystemWide}}Anywhere in {{.System.Name}}{{else}}At {{.Place.DisplayName}}{{end}}, created by {{.CreatedByName}}</span>
+                        <span class="muted">{{if .SystemWide}}Anywhere in {{.System.Name}}{{else if .Container}}In {{.Container.Label}} at {{.Place.DisplayName}}{{else}}At {{.Place.DisplayName}}{{end}}, created by {{.CreatedByName}}</span>
+                        {{if not .SystemWide}}
+                        <form class="container-form" action="/stockpiles/container" method="post" data-place-id="{{.Place.LocationID}}">
+                            <input type="hidden" name="stockpile_id" value="{{.StockpileId}}">
+                            <select name="container" aria-label="Container to count">
+                                <option value="">Whole station or structure</option>
+                                {{with .Container}}<option value="{{.Value}}" selected>{{.Label}}</option>{{end}}
+                            </select>
+                            <button class="btn btn-secondary btn-sm" type="submit">Change Container</button>
+                        </form>
+                        {{end}}
                         {{if and (not .SystemWide) .System.ID}}
                         <form action="/stockpiles/system-wide" method="post"
-                              onsubmit="return confirm('Count ' + this.dataset.name + ' across all of ' + this.dataset.system + ' instead of just ' + this.dataset.place + '?')"
+                              onsubmit="return confirm('Count ' + this.dataset.name + ' across all of ' + this.dataset.system + ' instead of just ' + this.dataset.place + '?{{if .Container}} It will stop counting only its container.{{end}}')"
                               data-name="{{.Name}}" data-system="{{.System.Name}}" data-place="{{.Place.DisplayName}}">
                             <input type="hidden" name="stockpile_id" value="{{.StockpileId}}">
                             <button class="btn btn-secondary btn-sm" type="submit"
@@ -175,6 +191,12 @@
             </div>
             <input type="hidden" id="stockpile-structure-id" name="structure_id">
             <p class="muted hint">Lists stations and structures where your characters or their corporations have assets, blueprints, jobs or orders. They're looked up in the hourly refresh, so a new one shows up after the next refresh. Structures need the Structures permission when signing in.</p>
+
+            <label for="stockpile-container">Container</label>
+            <select id="stockpile-container" name="container" disabled>
+                <option value="">Whole station or structure</option>
+            </select>
+            <p class="muted hint">Optional: count only one personal hangar, corporation hangar division, or container there (containers inside it count too). Pick the station or structure first.</p>
         </div>
 
         <div class="scope-fields" data-scope="system" hidden>

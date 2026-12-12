@@ -62,6 +62,21 @@ func renderStockpiles(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "could not load stockpiles", http.StatusInternalServerError)
 		return
 	}
+	// name each container as it's called now, and flag the ones gone
+	if inContainer, err := loadContainerStock(r.Context(), sess.UserID, list); err != nil {
+		log.Printf("renderStockpiles: containers: %v", err)
+	} else {
+		for _, s := range list {
+			if s.Container == nil {
+				continue
+			}
+			found := inContainer[s.StockpileId]
+			s.Container.Missing = !found.Found
+			if found.Found {
+				s.Container.Label = found.Label
+			}
+		}
+	}
 	open, _ := strconv.ParseInt(r.URL.Query().Get("open"), 10, 64)
 
 	data := struct {
@@ -144,7 +159,15 @@ func handleCreateStockpile(w http.ResponseWriter, r *http.Request) {
 	if systemWide {
 		id, err = db.CreateSystemStockpile(r.Context(), sess.UserID, name, systemID, sess.CharacterID, sess.CharacterName)
 	} else {
-		id, err = db.CreateStockpile(r.Context(), sess.UserID, name, placeID, sess.CharacterID, sess.CharacterName)
+		var container *stockpile.Container
+		container, err = pickedContainer(r.Context(), sess.UserID, placeID, r.FormValue("container"))
+		if errors.Is(err, errNoSuchContainer) {
+			backToStockpiles(w, r, 0, "", "That container isn't at the station or structure any more. Pick another one.")
+			return
+		}
+		if err == nil {
+			id, err = db.CreateStockpile(r.Context(), sess.UserID, name, placeID, container, sess.CharacterID, sess.CharacterName)
+		}
 	}
 	if errors.Is(err, stockpile.ErrNotFound) {
 		backToStockpiles(w, r, 0, "", "That isn't a place we know about. Pick one from the suggestions.")
@@ -302,7 +325,8 @@ func handleStockpileCounts(w http.ResponseWriter, r *http.Request) {
 type stockpileCountsResponse struct {
 	Counts              map[string]int64                  `json:"counts"`
 	Runs                map[string]db.BlueprintRuns       `json:"runs"`
-	Places              map[string][]stockpile.PlaceCount `json:"places"` // system-wide stockpiles, by station and structure
+	Places              map[string][]stockpile.PlaceCount `json:"places"`            // system-wide stockpiles, by station and structure
+	MissingContainers   []int64                           `json:"missingContainers"` // stockpiles whose container is gone
 	CharacterAssets     bool                              `json:"characterAssets"`
 	CorpAssets          bool                              `json:"corpAssets"`
 	CharacterBlueprints bool                              `json:"characterBlueprints"`
@@ -353,8 +377,13 @@ func loadStockpileCounts(ctx context.Context, userID int64) (stockpileCountsResp
 	if res.Prices, err = db.LoadLatestJitaPrices(ctx, typeIDs); err != nil {
 		return res, fmt.Errorf("prices: %w", err)
 	}
-	counts := stockpile.Count(list, inSystem, stock, runs)
+	inContainer, err := loadContainerStock(ctx, userID, list)
+	if err != nil {
+		return res, fmt.Errorf("containers: %w", err)
+	}
+	counts := stockpile.Count(list, inSystem, stock, runs, inContainer)
 	res.Counts, res.Runs, res.Places = counts.Units, counts.Runs, counts.Places
+	res.MissingContainers = counts.MissingContainers
 	res.CharacterAssets, res.CorpAssets = savedAssets[db.OwnerCharacter], savedAssets[db.OwnerCorporation]
 	res.CharacterBlueprints, res.CorpBlueprints = savedBlueprints[db.OwnerCharacter], savedBlueprints[db.OwnerCorporation]
 	return res, nil

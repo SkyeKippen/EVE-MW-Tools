@@ -3,7 +3,8 @@
 // suggestParams function), which returns [{id, name, ...}], and lists the
 // names under the input. Picking one fills the input and puts the id in the
 // hidden input named by data-value-input; typing again clears it, so a form
-// can only be sent with a picked suggestion. A disabled input is skipped.
+// can only be sent with a picked suggestion. The hidden input fires change
+// whenever its value is set or cleared. A disabled input is skipped.
 (function () {
     const MIN_CHARS = 3;
 
@@ -43,6 +44,7 @@
         function choose(i) {
             input.value = results[i].name;
             valueInput.value = results[i].id;
+            valueInput.dispatchEvent(new Event("change"));
             input.setCustomValidity("");
             close();
         }
@@ -104,7 +106,10 @@
         }
 
         input.addEventListener("input", function () {
-            valueInput.value = "";
+            if (valueInput.value) {
+                valueInput.value = "";
+                valueInput.dispatchEvent(new Event("change"));
+            }
             clearTimeout(timer);
             timer = setTimeout(lookup, 150);
         });
@@ -144,6 +149,7 @@
         input.resetSuggestion = function () {
             input.value = "";
             valueInput.value = "";
+            valueInput.dispatchEvent(new Event("change"));
             input.setCustomValidity("");
             close();
         };

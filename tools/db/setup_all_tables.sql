@@ -11,6 +11,8 @@
 \ir generate_loyalty_points_table.sql
 \ir generate_market_orders_table.sql
 \ir generate_assets_table.sql
+\ir generate_asset_names_table.sql
+\ir generate_corporations_table.sql
 \ir generate_blueprints_table.sql
 \ir generate_industry_jobs_table.sql
 \ir generate_delivered_jobs_table.sql

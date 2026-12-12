@@ -146,3 +146,21 @@ func IsShip(typeID int64) bool {
 	groupID, ok := loaded.typeGroups[typeID]
 	return ok && loaded.groups[groupID].CategoryID == shipCategoryID
 }
+
+// containerGroups are the SDE groups of containers players keep items in at
+// a station or structure: standard, secure, audit log and station
+// containers, station vaults and warehouses, and freight containers.
+var containerGroups = map[int64]bool{
+	12:  true, // Cargo Container
+	340: true, // Secure Cargo Container
+	448: true, // Audit Log Secure Container, including Station Containers
+	649: true, // Freight Container
+}
+
+// IsContainer reports whether the type is a cargo container a stockpile can
+// be narrowed to. It's false for ships, and when the SDE isn't loaded.
+func IsContainer(typeID int64) bool {
+	mu.Lock()
+	defer mu.Unlock()
+	return containerGroups[loaded.typeGroups[typeID]]
+}

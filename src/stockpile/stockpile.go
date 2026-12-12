@@ -22,13 +22,15 @@ const (
 var ErrNotFound = errors.New("stockpile: not found")
 
 // Stockpile belongs to one user. It's at one place, or system-wide, when it
-// counts every station and structure in System.
+// counts every station and structure in System. One at a place can be
+// narrowed to a single Container there.
 type Stockpile struct {
 	StockpileId   int64
 	Name          string
 	Place         places.Place  // zero for a system-wide stockpile
 	System        places.System // the place's system, or the whole system
 	SystemWide    bool
+	Container     *Container // nil to count the whole place
 	CreatedByName string
 	Items         []Item // sorted by name
 }
@@ -39,6 +41,20 @@ func (s Stockpile) Where() string {
 		return s.System.Name
 	}
 	return s.Place.DisplayName()
+}
+
+// ContainerIDs lists the places of the stockpiles narrowed to a container,
+// and those containers' owners, whose assets InContainer needs.
+func ContainerIDs(list []Stockpile) (placeIDs, ownerIDs []int64) {
+	for _, s := range list {
+		if s.Container != nil {
+			placeIDs = append(placeIDs, s.Place.LocationID)
+			ownerIDs = append(ownerIDs, s.Container.OwnerID)
+		}
+	}
+	slices.Sort(placeIDs)
+	slices.Sort(ownerIDs)
+	return slices.Compact(placeIDs), slices.Compact(ownerIDs)
 }
 
 type Item struct {

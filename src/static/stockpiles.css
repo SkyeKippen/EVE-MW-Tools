@@ -253,17 +253,45 @@ th[aria-sort="descending"] .sort-button::after {
 
 .breakdown-place { padding-left: 64px !important; }
 
-.merge-form {
+.merge-form,
+.container-form {
     display: inline-flex;
     gap: 6px;
     align-items: center;
 }
 
-.merge-form select {
+.container-form select { max-width: 260px; }
+
+.merge-form select,
+.container-form select {
     max-width: 200px;
     padding: 4px 8px;
     font: inherit;
     font-size: 13px;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+}
+
+/* The container a stockpile is narrowed to, under its structure's name */
+.container-line {
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.badge-missing {
+    color: var(--bad);
+    background: transparent;
+    border: 1px solid currentColor;
+}
+
+/* New Stockpile: the optional container */
+#stockpile-container {
+    width: 100%;
+    padding: 8px 10px;
+    font: inherit;
     color: var(--text);
     background: var(--surface);
     border: 1px solid var(--line);

@@ -156,6 +156,8 @@ func main() {
 	http.HandleFunc("/stockpiles/delete", auth.RequireAuth(handleDeleteStockpile))
 	http.HandleFunc("/stockpiles/system-wide", auth.RequireAuth(handleMakeSystemWide))
 	http.HandleFunc("/stockpiles/merge", auth.RequireAuth(handleMergeStockpile))
+	http.HandleFunc("/stockpiles/container", auth.RequireAuth(handleSetContainer))
+	http.HandleFunc("/stockpiles/containers", auth.RequireAuth(handleContainerChoices))
 	http.HandleFunc("/stockpiles/items/add", auth.RequireAuth(handleAddStockpileItem))
 	http.HandleFunc("/stockpiles/items/remove", auth.RequireAuth(handleRemoveStockpileItem))
 	http.HandleFunc("/stockpiles/counts", auth.RequireAuth(handleStockpileCounts))

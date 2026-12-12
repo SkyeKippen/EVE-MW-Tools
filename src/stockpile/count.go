@@ -35,6 +35,9 @@ type Counts struct {
 	// Places breaks a system-wide stockpile's items down by station and
 	// structure, leaving out places with none, most first.
 	Places map[string][]PlaceCount
+	// MissingContainers lists the stockpiles whose container isn't at their
+	// place any more; their items count none.
+	MissingContainers []int64
 }
 
 // Key identifies one item of one stockpile in Counts.
@@ -47,6 +50,9 @@ func Key(stockpileID, typeID int64) string {
 func PlaceIDs(list []Stockpile, inSystem map[int64][]places.Place) []int64 {
 	var ids []int64
 	for _, s := range list {
+		if s.Container != nil {
+			continue // counted by InContainer
+		}
 		if !s.SystemWide {
 			ids = append(ids, s.Place.LocationID)
 			continue
@@ -59,12 +65,29 @@ func PlaceIDs(list []Stockpile, inSystem map[int64][]places.Place) []int64 {
 	return slices.Compact(ids)
 }
 
-// Count picks out, for each item a stockpile wants, what's at its place, or
-// added up over every place in its system for a system-wide one. stock and
-// runs are what's at each place; inSystem is the places in each system.
-func Count(list []Stockpile, inSystem map[int64][]places.Place, stock map[PlaceType]int64, runs map[PlaceType]BlueprintRuns) Counts {
-	c := Counts{Units: map[string]int64{}, Runs: map[string]BlueprintRuns{}, Places: map[string][]PlaceCount{}}
+// Count picks out, for each item a stockpile wants, what's at its place, in
+// its container, or added up over every place in its system for a
+// system-wide one. stock and runs are what's at each place; inSystem is the
+// places in each system; inContainer is what's in each container
+// stockpile's container, by stockpile ID.
+func Count(list []Stockpile, inSystem map[int64][]places.Place, stock map[PlaceType]int64, runs map[PlaceType]BlueprintRuns, inContainer map[int64]ContainerStock) Counts {
+	c := Counts{Units: map[string]int64{}, Runs: map[string]BlueprintRuns{}, Places: map[string][]PlaceCount{}, MissingContainers: []int64{}}
 	for _, s := range list {
+		if s.Container != nil {
+			found := inContainer[s.StockpileId]
+			if !found.Found {
+				c.MissingContainers = append(c.MissingContainers, s.StockpileId)
+			}
+			for _, item := range s.Items {
+				key := Key(s.StockpileId, item.TypeId)
+				if item.Kind == KindBlueprintRuns {
+					c.Runs[key] = found.Runs[item.TypeId]
+				} else {
+					c.Units[key] = found.Units[item.TypeId]
+				}
+			}
+			continue
+		}
 		for _, item := range s.Items {
 			key := Key(s.StockpileId, item.TypeId)
 			if !s.SystemWide {

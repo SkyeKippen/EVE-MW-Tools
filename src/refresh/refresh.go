@@ -211,12 +211,17 @@ func (r *Refresher) Character(ctx context.Context, character db.TokenCharacter) 
 		}
 		return db.SaveMarketOrders(ctx, id, db.OwnerCharacter, open, history)
 	})
+	var assets []esi.Asset
 	run("assets", ScopeCharacterAssets, func(token string) error {
-		assets, err := r.ESI.GetCharacterAssets(ctx, id, token)
-		if err != nil {
+		var err error
+		if assets, err = r.ESI.GetCharacterAssets(ctx, id, token); err != nil {
+			assets = nil
 			return err
 		}
 		return db.ReplaceAssets(ctx, id, db.OwnerCharacter, assets)
+	})
+	run("container names", ScopeCharacterAssets, func(token string) error {
+		return saveContainerNames(ctx, id, assets, token, r.ESI.GetCharacterAssetNames)
 	})
 	// after the assets, which say where each blueprint is
 	run("blueprints", ScopeCharacterBPs, func(token string) error {
@@ -304,12 +309,27 @@ func (r *Refresher) Corporation(ctx context.Context, corporationID int64, member
 		}
 		return db.SaveMarketOrders(ctx, id, db.OwnerCorporation, open, history)
 	})
+	if err := r.saveCorporationName(ctx, id); err != nil {
+		errs["name"] = err
+	}
+	var assets []esi.Asset
 	run("assets", ScopeCorporationAssets, func(_ db.TokenCharacter, token string) error {
-		assets, err := r.ESI.GetCorporationAssets(ctx, id, token)
-		if err != nil {
+		var err error
+		if assets, err = r.ESI.GetCorporationAssets(ctx, id, token); err != nil {
+			assets = nil
 			return err
 		}
 		return db.ReplaceAssets(ctx, id, db.OwnerCorporation, assets)
+	})
+	run("container names", ScopeCorporationAssets, func(_ db.TokenCharacter, token string) error {
+		return saveContainerNames(ctx, id, assets, token, r.ESI.GetCorporationAssetNames)
+	})
+	run("hangar divisions", ScopeCorporationDivisions, func(_ db.TokenCharacter, token string) error {
+		divisions, err := r.ESI.GetCorporationDivisions(ctx, id, token)
+		if err != nil {
+			return err
+		}
+		return db.SaveCorporationDivisions(ctx, id, divisionNames(divisions))
 	})
 	run("blueprints", ScopeCorporationBPs, func(_ db.TokenCharacter, token string) error {
 		blueprints, err := r.ESI.GetCorporationBlueprints(ctx, id, token)

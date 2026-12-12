@@ -32,7 +32,7 @@ func TestCount(t *testing.T) {
 		t.Errorf("PlaceIDs = %v", got)
 	}
 
-	c := Count(list, inSystem, stock, runs)
+	c := Count(list, inSystem, stock, runs, nil)
 	if c.Units["1-34"] != 100 || c.Runs["1-1000"] != (BlueprintRuns{Runs: 10}) {
 		t.Errorf("structure stockpile: units %d, runs %+v", c.Units["1-34"], c.Runs["1-1000"])
 	}
@@ -65,7 +65,7 @@ func TestCount(t *testing.T) {
 func TestCountEmptySystem(t *testing.T) {
 	list := []Stockpile{{StockpileId: 3, SystemWide: true, System: places.System{ID: 30000001},
 		Items: []Item{{TypeId: 34, Kind: KindItem}}}}
-	c := Count(list, nil, nil, nil)
+	c := Count(list, nil, nil, nil, nil)
 	if c.Units["3-34"] != 0 || c.Places["3-34"] == nil || len(c.Places["3-34"]) != 0 {
 		t.Errorf("got units %d, places %#v", c.Units["3-34"], c.Places["3-34"])
 	}

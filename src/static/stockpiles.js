@@ -2,7 +2,8 @@
 // the New Stockpile dialog between a station or structure and a whole
 // system, switches the Add Item dialog between items and blueprint runs, and
 // fills in counts, with a per-structure breakdown for system-wide
-// stockpiles.
+// stockpiles. Lists the containers at a station or structure for the New
+// Stockpile dialog and Change Container.
 (function () {
     const addItemTarget = document.getElementById("add-item-stockpile");
     const addItemStockpileId = document.getElementById("add-item-stockpile-id");
@@ -34,6 +35,64 @@
         });
     });
 
+    // Fills a container select with the containers at the place, grouped as
+    // the server lists them, keeping the selected one.
+    function loadContainers(select, placeId) {
+        const keep = select.value;
+        const current = Array.from(select.options).find(function (o) { return o.value === keep; });
+        const keepLabel = current ? current.textContent : "";
+        select.replaceChildren(new Option("Whole station or structure", ""));
+        if (!placeId) return Promise.resolve();
+        return fetch("/stockpiles/containers?place_id=" + encodeURIComponent(placeId))
+            .then(function (r) {
+                if (!r.ok) throw new Error(r.status);
+                return r.json();
+            })
+            .then(function (choices) {
+                const groups = {};
+                choices.forEach(function (choice) {
+                    let group = groups[choice.group];
+                    if (!group) {
+                        group = document.createElement("optgroup");
+                        group.label = choice.group;
+                        groups[choice.group] = group;
+                        select.appendChild(group);
+                    }
+                    group.appendChild(new Option(choice.label, choice.value));
+                });
+                if (keep && !choices.some(function (c) { return c.value === keep; })) {
+                    // the current container isn't there any more
+                    select.appendChild(new Option(keepLabel + " (not found)", keep));
+                }
+                select.value = keep;
+            })
+            .catch(function () {
+                if (keep) select.appendChild(new Option(keepLabel, keep));
+                select.value = keep;
+            });
+    }
+
+    // New Stockpile: picking a station or structure lists its containers.
+    const placeIdInput = document.getElementById("stockpile-structure-id");
+    const containerSelect = document.getElementById("stockpile-container");
+    placeIdInput.addEventListener("change", function () {
+        containerSelect.value = "";
+        containerSelect.disabled = !placeIdInput.value;
+        loadContainers(containerSelect, placeIdInput.value);
+    });
+
+    // Change Container: list the containers the first time it's used.
+    document.querySelectorAll(".container-form select").forEach(function (select) {
+        let loaded = false;
+        function load() {
+            if (loaded) return;
+            loaded = true;
+            loadContainers(select, select.form.dataset.placeId);
+        }
+        select.addEventListener("focus", load);
+        select.addEventListener("pointerdown", load);
+    });
+
     // New Stockpile: only the picked scope's field is shown and sent.
     function updateScope() {
         const scope = document.querySelector("input[name=scope]:checked").value;
@@ -44,6 +103,7 @@
                 input.disabled = !shown;
             });
         });
+        containerSelect.disabled = scope !== "place" || !placeIdInput.value;
     }
 
     document.querySelectorAll("input[name=scope]").forEach(function (radio) {
@@ -164,7 +224,11 @@
                 missing += Number(row.querySelector(".missing-value").dataset.sortValue);
             }
         });
-        if (rows === 0) return;
+        if (rows === 0) {
+            // nothing counted, e.g. the stockpile's container is gone
+            total.querySelectorAll(".value-cell").forEach(function (c) { c.textContent = ""; });
+            return;
+        }
         showLevel(total.querySelector(".level"), levels / rows);
         const unpricedTitle = "None of these items have a Jita sell price";
         showValue(total.querySelector(".stock-value"), priced > 0 ? stock : null, unpricedTitle);
@@ -250,8 +314,22 @@
             })
             .then(function (data) {
                 let anyRuns = false;
+                const missing = new Set((data.missingContainers || []).map(String));
                 countCells.forEach(function (cell) {
                     const wanted = Number(cell.dataset.wanted);
+                    if (missing.has(cell.dataset.countKey.split("-")[0])) {
+                        // the stockpile's container is gone, so nothing is counted
+                        const notFound = document.createElement("span");
+                        notFound.className = "muted";
+                        notFound.title = "This stockpile's container isn't at the station or structure any more";
+                        notFound.textContent = "Container not found";
+                        cell.replaceChildren(notFound);
+                        cell.dataset.sortValue = -1;
+                        cell.closest("tr").querySelectorAll(".missing-cell, .value-cell").forEach(function (c) {
+                            c.textContent = "";
+                        });
+                        return;
+                    }
                     if (cell.hasAttribute("data-runs")) {
                         anyRuns = true;
                         const found = data.runs[cell.dataset.countKey] || { runs: 0, bpo: false };
