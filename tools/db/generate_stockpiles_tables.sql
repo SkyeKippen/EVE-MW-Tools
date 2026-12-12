@@ -1,6 +1,9 @@
 -- Creates the tables behind the Stockpiles page. Each user has their own
 -- stockpiles: named groups of items, or runs of blueprints, wanted at one
--- station or structure.
+-- station or structure, or anywhere in one solar system.
+--   place_id         the station or structure; NULL for a system-wide one
+--   solar_system_id  the system of a system-wide stockpile, which counts
+--                    every station and structure there; NULL otherwise
 --   kind   item (quantity is units) or blueprint_runs (quantity is runs)
 -- Run after generate_users_tables.sql and generate_places_table.sql.
 -- Safe to run more than once.
@@ -18,6 +21,12 @@ create table if not exists stockpiles (
     created_at timestamptz not null default now()
 );
 create index if not exists stockpiles_user_id_idx on stockpiles (user_id);
+-- added for system-wide stockpiles
+alter table stockpiles alter column place_id drop not null;
+alter table stockpiles add column if not exists solar_system_id bigint;
+alter table stockpiles drop constraint if exists stockpiles_place_or_system;
+alter table stockpiles add constraint stockpiles_place_or_system
+    check ((place_id is null) <> (solar_system_id is null));
 
 create table if not exists stockpile_items (
     stockpile_item_id bigserial primary key,

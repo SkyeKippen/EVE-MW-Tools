@@ -1,6 +1,7 @@
 package db
 
 import (
+	"MeadowWorksTools/src/places"
 	"MeadowWorksTools/src/stockpile"
 	"context"
 	"errors"
@@ -19,22 +20,45 @@ func ListStockpiles(ctx context.Context, userID int64) ([]stockpile.Stockpile, e
 		return nil, err
 	}
 	rows, err := conn.Query(ctx,
-		`SELECT s.stockpile_id, s.name, s.created_by_name, `+prefixed("p.", placeColumns)+`
-		FROM lifetime_indy.stockpiles s
-		JOIN lifetime_indy.places p ON p.location_id = s.place_id
-		WHERE s.user_id = $1`, userID)
+		`SELECT stockpile_id, name, created_by_name, coalesce(place_id, 0), coalesce(solar_system_id, 0)
+		FROM lifetime_indy.stockpiles
+		WHERE user_id = $1`, userID)
 	if err != nil {
 		return nil, err
 	}
+	var placeIDs, systemIDs []int64
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (stockpile.Stockpile, error) {
 		var s stockpile.Stockpile
-		p := &s.Place
-		err := row.Scan(&s.StockpileId, &s.Name, &s.CreatedByName, &p.LocationID, &p.Kind, &p.Accessible,
-			&p.Name, &p.TypeName, &p.OwnerName, &p.System, &p.Region, &p.CheckedAt)
+		err := row.Scan(&s.StockpileId, &s.Name, &s.CreatedByName, &s.Place.LocationID, &s.System.ID)
+		s.SystemWide = s.System.ID != 0
+		if s.SystemWide {
+			systemIDs = append(systemIDs, s.System.ID)
+		} else {
+			placeIDs = append(placeIDs, s.Place.LocationID)
+		}
 		return s, err
 	})
 	if err != nil {
 		return nil, err
+	}
+	saved, err := LoadPlaces(ctx, placeIDs)
+	if err != nil {
+		return nil, err
+	}
+	systems, err := LoadSystems(ctx, systemIDs)
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		s := &list[i]
+		if s.SystemWide {
+			id := s.System.ID
+			s.System = systems[id]
+			s.System.ID = id // kept even if the system has no saved places left
+			continue
+		}
+		s.Place = saved[s.Place.LocationID]
+		s.System = places.System{ID: s.Place.SystemID, Name: s.Place.System, Region: s.Place.Region}
 	}
 
 	rows, err = conn.Query(ctx,
@@ -83,6 +107,89 @@ func CreateStockpile(ctx context.Context, userID int64, name string, placeID, cr
 	return id, err
 }
 
+// CreateSystemStockpile makes a system-wide stockpile for the user, and
+// returns its ID. It's stockpile.ErrNotFound when no saved place is in the
+// system.
+func CreateSystemStockpile(ctx context.Context, userID int64, name string, systemID, createdByID int64, createdByName string) (int64, error) {
+	conn, err := connectDB()
+	if err != nil {
+		return 0, err
+	}
+	var id int64
+	err = conn.QueryRow(ctx,
+		`INSERT INTO lifetime_indy.stockpiles (user_id, name, solar_system_id, created_by_character_id, created_by_name)
+		SELECT $1, $2, $3, $4, $5
+		WHERE EXISTS (SELECT 1 FROM lifetime_indy.places WHERE solar_system_id = $3)
+		RETURNING stockpile_id`, userID, name, systemID, createdByID, createdByName).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, stockpile.ErrNotFound
+	}
+	return id, err
+}
+
+// MakeStockpileSystemWide turns one of the user's stockpiles at a place
+// into one counting its whole system, keeping its items. It's
+// stockpile.ErrNotFound when the stockpile isn't the user's, is already
+// system-wide, or its place's system isn't known yet.
+func MakeStockpileSystemWide(ctx context.Context, userID, stockpileID int64) error {
+	conn, err := connectDB()
+	if err != nil {
+		return err
+	}
+	tag, err := conn.Exec(ctx,
+		`UPDATE lifetime_indy.stockpiles s SET solar_system_id = p.solar_system_id, place_id = NULL
+		FROM lifetime_indy.places p
+		WHERE p.location_id = s.place_id AND p.solar_system_id IS NOT NULL
+			AND s.stockpile_id = $1 AND s.user_id = $2`, stockpileID, userID)
+	if err == nil && tag.RowsAffected() == 0 {
+		return stockpile.ErrNotFound
+	}
+	return err
+}
+
+// MergeStockpile moves every item of one of the user's stockpiles into
+// another of theirs, then deletes it. An item both have is wanted in the
+// sum of both quantities. It's stockpile.ErrNotFound when either isn't the
+// user's, or they're the same one.
+func MergeStockpile(ctx context.Context, userID, fromID, intoID int64) error {
+	if fromID == intoID {
+		return stockpile.ErrNotFound
+	}
+	conn, err := connectDB()
+	if err != nil {
+		return err
+	}
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	var owned int
+	err = tx.QueryRow(ctx,
+		`SELECT count(*) FROM lifetime_indy.stockpiles WHERE user_id = $1 AND stockpile_id IN ($2, $3)`,
+		userID, fromID, intoID).Scan(&owned)
+	if err != nil {
+		return err
+	}
+	if owned != 2 {
+		return stockpile.ErrNotFound
+	}
+	_, err = tx.Exec(ctx,
+		`INSERT INTO lifetime_indy.stockpile_items AS i (stockpile_id, type_id, name, kind, quantity)
+		SELECT $2, type_id, name, kind, quantity FROM lifetime_indy.stockpile_items WHERE stockpile_id = $1
+		ON CONFLICT (stockpile_id, type_id, kind)
+		DO UPDATE SET quantity = least(i.quantity + excluded.quantity, $3)`,
+		fromID, intoID, stockpile.MaxQuantity)
+	if err != nil {
+		return err
+	}
+	if _, err = tx.Exec(ctx, `DELETE FROM lifetime_indy.stockpiles WHERE stockpile_id = $1`, fromID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
 // DeleteStockpile deletes one of the user's stockpiles and its items.
 func DeleteStockpile(ctx context.Context, userID, stockpileID int64) error {
 	conn, err := connectDB()
@@ -126,18 +233,10 @@ func RemoveStockpileItem(ctx context.Context, userID, stockpileID, stockpileItem
 	return err
 }
 
-// PlaceType is one item type at one station or structure.
-type PlaceType struct {
-	PlaceID int64
-	TypeID  int64
-}
-
-// BlueprintRuns is what's at a place of one blueprint: the runs left on its
-// copies, and whether there's an original.
-type BlueprintRuns struct {
-	Runs int64 `json:"runs"`
-	BPO  bool  `json:"bpo"`
-}
+type (
+	PlaceType     = stockpile.PlaceType
+	BlueprintRuns = stockpile.BlueprintRuns
+)
 
 // LoadStockAtPlaces counts the owners' saved items of each type at each of
 // placeIDs. Items in containers and ship holds count; modules fitted to

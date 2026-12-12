@@ -75,7 +75,7 @@ func (r *Refresher) station(ctx context.Context, id int64) (places.Place, error)
 		return places.Place{}, err
 	}
 	place := places.Place{LocationID: id, Kind: places.KindStation, Accessible: true, Name: station.Name,
-		TypeName: "NPC Station", OwnerName: "NPC"}
+		TypeName: "NPC Station", OwnerName: "NPC", SystemID: station.SystemId}
 	place.System, place.Region, err = r.system(ctx, station.SystemId)
 	return place, err
 }
@@ -97,6 +97,7 @@ func (r *Refresher) structure(ctx context.Context, id int64, accessToken string)
 	}
 	place.Accessible, place.Name, place.TypeName, place.OwnerName = true, structure.Name,
 		sde.TypeName(structure.TypeId), names[structure.OwnerId]
+	place.SystemID = structure.SolarSystemId
 	place.System, place.Region, err = r.system(ctx, structure.SolarSystemId)
 	return place, err
 }

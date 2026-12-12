@@ -19,7 +19,8 @@ import (
 
 // Each signed-in user has their own stockpiles. A stockpile is counted
 // against everything the user's characters and their corporations have at
-// its station or structure, as saved by the hourly refresh.
+// its station or structure, or, for a system-wide one, at every station and
+// structure in its solar system, as saved by the hourly refresh.
 
 const (
 	suggestionMinChars = 3
@@ -66,7 +67,8 @@ func renderStockpiles(w http.ResponseWriter, r *http.Request) {
 	data := struct {
 		CharacterName string
 		Stockpiles    []stockpile.Stockpile
-		Open          int64 // the stockpile to show expanded
+		Open          int64                           // the stockpile to show expanded
+		MergeTargets  map[int64][]stockpile.Stockpile // other stockpiles in each one's system
 		Message       string
 		Error         string
 		KindItem      string
@@ -75,6 +77,7 @@ func renderStockpiles(w http.ResponseWriter, r *http.Request) {
 		CharacterName: sess.CharacterName,
 		Stockpiles:    list,
 		Open:          open,
+		MergeTargets:  stockpile.MergeTargets(list),
 		Message:       r.URL.Query().Get("message"),
 		Error:         r.URL.Query().Get("error"),
 		KindItem:      stockpile.KindItem,
@@ -118,7 +121,9 @@ func handleCreateStockpile(w http.ResponseWriter, r *http.Request) {
 	sess, _ := auth.CurrentSession(r)
 
 	name := strings.TrimSpace(r.FormValue("name"))
+	systemWide := r.FormValue("scope") == "system"
 	placeID, _ := strconv.ParseInt(r.FormValue("structure_id"), 10, 64)
+	systemID, _ := strconv.ParseInt(r.FormValue("system_id"), 10, 64)
 	switch {
 	case name == "":
 		backToStockpiles(w, r, 0, "", "Give the stockpile a name.")
@@ -126,14 +131,23 @@ func handleCreateStockpile(w http.ResponseWriter, r *http.Request) {
 	case len([]rune(name)) > maxNameLength:
 		backToStockpiles(w, r, 0, "", fmt.Sprintf("Stockpile names can be up to %d characters.", maxNameLength))
 		return
-	case placeID == 0:
+	case systemWide && systemID == 0:
+		backToStockpiles(w, r, 0, "", "Pick a solar system from the suggestions.")
+		return
+	case !systemWide && placeID == 0:
 		backToStockpiles(w, r, 0, "", "Pick a station or structure from the suggestions.")
 		return
 	}
 
-	id, err := db.CreateStockpile(r.Context(), sess.UserID, name, placeID, sess.CharacterID, sess.CharacterName)
+	var id int64
+	var err error
+	if systemWide {
+		id, err = db.CreateSystemStockpile(r.Context(), sess.UserID, name, systemID, sess.CharacterID, sess.CharacterName)
+	} else {
+		id, err = db.CreateStockpile(r.Context(), sess.UserID, name, placeID, sess.CharacterID, sess.CharacterName)
+	}
 	if errors.Is(err, stockpile.ErrNotFound) {
-		backToStockpiles(w, r, 0, "", "That station or structure isn't one we know about. Pick one from the suggestions.")
+		backToStockpiles(w, r, 0, "", "That isn't a place we know about. Pick one from the suggestions.")
 		return
 	}
 	if err != nil {
@@ -142,6 +156,51 @@ func handleCreateStockpile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	backToStockpiles(w, r, id, "Created "+name+".", "")
+}
+
+// handleMakeSystemWide turns a stockpile at a station or structure into one
+// counting its whole solar system.
+func handleMakeSystemWide(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	sess, _ := auth.CurrentSession(r)
+	id, _ := strconv.ParseInt(r.FormValue("stockpile_id"), 10, 64)
+	err := db.MakeStockpileSystemWide(r.Context(), sess.UserID, id)
+	if errors.Is(err, stockpile.ErrNotFound) {
+		backToStockpiles(w, r, id, "", "That stockpile's solar system isn't known yet. Try again after the next hourly refresh.")
+		return
+	}
+	if err != nil {
+		log.Printf("handleMakeSystemWide: %v", err)
+		http.Error(w, "could not change the stockpile", http.StatusInternalServerError)
+		return
+	}
+	backToStockpiles(w, r, id, "The stockpile now counts its whole system.", "")
+}
+
+// handleMergeStockpile moves a stockpile's items into another of the
+// user's stockpiles and deletes it.
+func handleMergeStockpile(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	sess, _ := auth.CurrentSession(r)
+	from, _ := strconv.ParseInt(r.FormValue("stockpile_id"), 10, 64)
+	into, _ := strconv.ParseInt(r.FormValue("into_id"), 10, 64)
+	err := db.MergeStockpile(r.Context(), sess.UserID, from, into)
+	if errors.Is(err, stockpile.ErrNotFound) {
+		backToStockpiles(w, r, from, "", "Pick another of your stockpiles to merge into.")
+		return
+	}
+	if err != nil {
+		log.Printf("handleMergeStockpile: %v", err)
+		http.Error(w, "could not merge the stockpiles", http.StatusInternalServerError)
+		return
+	}
+	backToStockpiles(w, r, into, "Merged the stockpiles.", "")
 }
 
 func handleDeleteStockpile(w http.ResponseWriter, r *http.Request) {
@@ -219,9 +278,10 @@ func handleRemoveStockpileItem(w http.ResponseWriter, r *http.Request) {
 
 // handleStockpileCounts returns, as JSON, how many of each stockpile item the
 // user's characters and corporations have at the stockpile's station or
-// structure, keyed "<stockpileId>-<typeId>", from the assets the hourly
-// refresh saved. Blueprint runs are the runs left on every copy there, or BPO
-// when there's an original.
+// structure, or in its whole system, keyed "<stockpileId>-<typeId>", from
+// the assets the hourly refresh saved. Blueprint runs are the runs left on
+// every copy there, or BPO when there's an original. System-wide stockpiles
+// also get each item broken down by station and structure.
 //
 // The response also says whose assets and blueprints are saved, so the page
 // can explain a missing count.
@@ -240,13 +300,14 @@ func handleStockpileCounts(w http.ResponseWriter, r *http.Request) {
 }
 
 type stockpileCountsResponse struct {
-	Counts              map[string]int64            `json:"counts"`
-	Runs                map[string]db.BlueprintRuns `json:"runs"`
-	CharacterAssets     bool                        `json:"characterAssets"`
-	CorpAssets          bool                        `json:"corpAssets"`
-	CharacterBlueprints bool                        `json:"characterBlueprints"`
-	CorpBlueprints      bool                        `json:"corpBlueprints"`
-	Prices              map[int64]float64           `json:"prices"` // Jita sell price of items, by type ID
+	Counts              map[string]int64                  `json:"counts"`
+	Runs                map[string]db.BlueprintRuns       `json:"runs"`
+	Places              map[string][]stockpile.PlaceCount `json:"places"` // system-wide stockpiles, by station and structure
+	CharacterAssets     bool                              `json:"characterAssets"`
+	CorpAssets          bool                              `json:"corpAssets"`
+	CharacterBlueprints bool                              `json:"characterBlueprints"`
+	CorpBlueprints      bool                              `json:"corpBlueprints"`
+	Prices              map[int64]float64                 `json:"prices"` // Jita sell price of items, by type ID
 }
 
 func loadStockpileCounts(ctx context.Context, userID int64) (stockpileCountsResponse, error) {
@@ -260,15 +321,22 @@ func loadStockpileCounts(ctx context.Context, userID int64) (stockpileCountsResp
 		return res, fmt.Errorf("characters: %w", err)
 	}
 
-	var placeIDs, typeIDs []int64
+	var systemIDs, typeIDs []int64
 	for _, s := range list {
-		placeIDs = append(placeIDs, s.Place.LocationID)
+		if s.SystemWide {
+			systemIDs = append(systemIDs, s.System.ID)
+		}
 		for _, item := range s.Items {
 			if item.Kind == stockpile.KindItem {
 				typeIDs = append(typeIDs, item.TypeId)
 			}
 		}
 	}
+	inSystem, err := db.LoadPlacesInSystems(ctx, systemIDs)
+	if err != nil {
+		return res, fmt.Errorf("places: %w", err)
+	}
+	placeIDs := stockpile.PlaceIDs(list, inSystem)
 
 	stock, err := db.LoadStockAtPlaces(ctx, owners, placeIDs)
 	if err != nil {
@@ -285,29 +353,11 @@ func loadStockpileCounts(ctx context.Context, userID int64) (stockpileCountsResp
 	if res.Prices, err = db.LoadLatestJitaPrices(ctx, typeIDs); err != nil {
 		return res, fmt.Errorf("prices: %w", err)
 	}
-	res.Counts, res.Runs = stockpileCounts(list, stock, runs)
+	counts := stockpile.Count(list, inSystem, stock, runs)
+	res.Counts, res.Runs, res.Places = counts.Units, counts.Runs, counts.Places
 	res.CharacterAssets, res.CorpAssets = savedAssets[db.OwnerCharacter], savedAssets[db.OwnerCorporation]
 	res.CharacterBlueprints, res.CorpBlueprints = savedBlueprints[db.OwnerCharacter], savedBlueprints[db.OwnerCorporation]
 	return res, nil
-}
-
-// stockpileCounts picks out, for each item a stockpile wants, what's at its
-// place, keyed "<stockpileId>-<typeId>".
-func stockpileCounts(list []stockpile.Stockpile, stock map[db.PlaceType]int64, runs map[db.PlaceType]db.BlueprintRuns) (map[string]int64, map[string]db.BlueprintRuns) {
-	counts := map[string]int64{}
-	runsByKey := map[string]db.BlueprintRuns{}
-	for _, s := range list {
-		for _, item := range s.Items {
-			key := fmt.Sprintf("%d-%d", s.StockpileId, item.TypeId)
-			at := db.PlaceType{PlaceID: s.Place.LocationID, TypeID: item.TypeId}
-			if item.Kind == stockpile.KindBlueprintRuns {
-				runsByKey[key] = runs[at]
-			} else {
-				counts[key] = stock[at]
-			}
-		}
-	}
-	return counts, runsByKey
 }
 
 // handleItemSuggestions returns item types matching ?q= as JSON, for the Add
@@ -342,6 +392,27 @@ func handleStructureSuggestions(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			log.Printf("handleStructureSuggestions: %v", err)
 			http.Error(w, "structure lookup failed", http.StatusInternalServerError)
+			return
+		}
+	}
+	writeJSON(w, found)
+}
+
+// handleSystemSuggestions returns, as JSON, the solar systems matching ?q=
+// where the user's characters or corporations have something at a saved
+// station or structure, for the New Stockpile dialog.
+func handleSystemSuggestions(w http.ResponseWriter, r *http.Request) {
+	sess, _ := auth.CurrentSession(r)
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	found := []places.System{}
+	if len([]rune(q)) >= suggestionMinChars {
+		owners, err := userOwners(r.Context(), sess.UserID)
+		if err == nil {
+			found, err = db.SearchOwnerSystems(r.Context(), owners, q, suggestionLimit)
+		}
+		if err != nil {
+			log.Printf("handleSystemSuggestions: %v", err)
+			http.Error(w, "system lookup failed", http.StatusInternalServerError)
 			return
 		}
 	}

@@ -5,9 +5,9 @@ import (
 	"strings"
 )
 
-// maxQuantity keeps quantities well inside what the database and ISK math
+// MaxQuantity keeps quantities well inside what the database and ISK math
 // can hold.
-const maxQuantity = 1_000_000_000_000
+const MaxQuantity = 1_000_000_000_000
 
 // ParseQuantity reads a whole number like 1200, 1,200, 1.2k, 3m or 1b.
 func ParseQuantity(s string) (int64, bool) {
@@ -29,7 +29,7 @@ func ParseQuantity(s string) (int64, bool) {
 		return 0, false
 	}
 	n *= multiplier
-	if n < 1 || n > maxQuantity || n != float64(int64(n)) {
+	if n < 1 || n > MaxQuantity || n != float64(int64(n)) {
 		return 0, false
 	}
 	return int64(n), true

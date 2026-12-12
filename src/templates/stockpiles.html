@@ -36,27 +36,31 @@
             <details class="stockpile" id="stockpile-{{.StockpileId}}"{{if eq .StockpileId $.Open}} open{{end}}>
                 <summary class="stockpile-row" role="row">
                     <span role="cell" class="stockpile-name">{{.Name}}</span>
-                    <span role="cell">{{.Place.Name}}</span>
-                    <span role="cell">{{.Place.System}} <span class="unit">{{.Place.Region}}</span></span>
+                    <span role="cell">{{if .SystemWide}}<span class="badge badge-kind badge-system">Whole System</span>{{else}}{{.Place.DisplayName}}{{end}}</span>
+                    <span role="cell">{{.System.Name}} <span class="unit">{{.System.Region}}</span></span>
                     <span role="cell" class="num">{{len .Items}}</span>
                 </summary>
                 <div class="stockpile-body">
-                    <table class="sortable">
+                    <table class="sortable{{if .SystemWide}} system-wide{{end}}">
                         <thead>
                             <tr>
                                 <th data-sort="text" aria-sort="ascending">Item</th>
                                 <th data-sort="text">Type</th>
                                 <th class="num" data-sort="number">Wanted</th>
-                                <th class="num" data-sort="number" title="How many are at {{.Place.Name}} now, in your characters' and corporations' hangars">In Station</th>
+                                {{if .SystemWide}}
+                                <th class="num" data-sort="number" title="How many are anywhere in {{.System.Name}} now, in your characters' and corporations' hangars at every station and structure. Use the arrow by an item to see each one.">In System</th>
+                                {{else}}
+                                <th class="num" data-sort="number" title="How many are at {{.Place.DisplayName}} now, in your characters' and corporations' hangars">In Station</th>
+                                {{end}}
                                 <th class="num" data-sort="number" title="How many more are needed to reach Wanted">Missing</th>
-                                <th data-sort="number" title="How much of Wanted is in station">Level</th>
-                                <th class="num" data-sort="number" title="What In Station is worth at the Jita sell price">Stockpile Value</th>
+                                <th data-sort="number" title="How much of Wanted is {{if .SystemWide}}in the system{{else}}in station{{end}}">Level</th>
+                                <th class="num" data-sort="number" title="What {{if .SystemWide}}In System{{else}}In Station{{end}} is worth at the Jita sell price">Stockpile Value</th>
                                 <th class="num" data-sort="number" title="What Missing would cost at the Jita sell price">Missing Value</th>
                                 <th></th>
                             </tr>
                         </thead>
                         <tbody>
-                        {{$stockpileId := .StockpileId}}
+                        {{$stockpileId := .StockpileId}}{{$stockpileName := .Name}}
                         {{range .Items}}
                             <tr>
                                 <td data-sort-value="{{.Name}}">
@@ -112,7 +116,27 @@
                     <div class="actions stockpile-actions">
                         <button class="btn btn-primary btn-sm" type="button" data-open-dialog="add-item"
                                 data-stockpile-id="{{.StockpileId}}" data-stockpile-name="{{.Name}}">Add Item</button>
-                        <span class="muted">At {{.Place.Name}}, created by {{.CreatedByName}}</span>
+                        <span class="muted">{{if .SystemWide}}Anywhere in {{.System.Name}}{{else}}At {{.Place.DisplayName}}{{end}}, created by {{.CreatedByName}}</span>
+                        {{if and (not .SystemWide) .System.ID}}
+                        <form action="/stockpiles/system-wide" method="post"
+                              onsubmit="return confirm('Count ' + this.dataset.name + ' across all of ' + this.dataset.system + ' instead of just ' + this.dataset.place + '?')"
+                              data-name="{{.Name}}" data-system="{{.System.Name}}" data-place="{{.Place.DisplayName}}">
+                            <input type="hidden" name="stockpile_id" value="{{.StockpileId}}">
+                            <button class="btn btn-secondary btn-sm" type="submit"
+                                    title="Count every station and structure in {{.System.Name}}, keeping the items">Make System-Wide</button>
+                        </form>
+                        {{end}}
+                        {{with index $.MergeTargets .StockpileId}}
+                        <form class="merge-form" action="/stockpiles/merge" method="post"
+                              onsubmit="return confirm('Move everything in ' + this.dataset.name + ' into ' + this.into_id.selectedOptions[0].text + ' and delete ' + this.dataset.name + '? Items both have are wanted in the sum of both amounts.')"
+                              data-name="{{$stockpileName}}">
+                            <input type="hidden" name="stockpile_id" value="{{$stockpileId}}">
+                            <select name="into_id" aria-label="Stockpile to merge into">
+                                {{range .}}<option value="{{.StockpileId}}">{{.Name}}{{if .SystemWide}} (whole system){{end}}</option>{{end}}
+                            </select>
+                            <button class="btn btn-secondary btn-sm" type="submit">Merge Into</button>
+                        </form>
+                        {{end}}
                         <form class="actions-end" action="/stockpiles/delete" method="post"
                               onsubmit="return confirm('Delete the stockpile ' + this.dataset.name + ' and everything in it?')" data-name="{{.Name}}">
                             <input type="hidden" name="stockpile_id" value="{{.StockpileId}}">
@@ -134,15 +158,36 @@
         <label for="stockpile-name">Name</label>
         <input type="text" id="stockpile-name" name="name" maxlength="100" placeholder="e.g. Fuel Blocks" required>
 
-        <label for="stockpile-structure">Station or Structure</label>
-        <div class="autocomplete">
-            <input type="text" id="stockpile-structure" placeholder="Type 3 or more letters of the station or structure name" required
-                   autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="stockpile-structure-suggestions"
-                   data-suggest="/stockpiles/structure-suggestions" data-value-input="stockpile-structure-id">
-            <ul class="autocomplete-list" id="stockpile-structure-suggestions" role="listbox" hidden></ul>
+        <div class="kind-toggle scope-toggle" role="radiogroup" aria-label="Where to count">
+            <input type="radio" id="scope-place" name="scope" value="place" checked>
+            <label for="scope-place" class="btn btn-secondary">Station or Structure</label>
+            <input type="radio" id="scope-system" name="scope" value="system">
+            <label for="scope-system" class="btn btn-secondary">Whole System</label>
         </div>
-        <input type="hidden" id="stockpile-structure-id" name="structure_id">
-        <p class="muted hint">Lists stations and structures where your characters or their corporations have assets, blueprints, jobs or orders. They're looked up in the hourly refresh, so a new one shows up after the next refresh. Structures need the Structures permission when signing in.</p>
+
+        <div class="scope-fields" data-scope="place">
+            <label for="stockpile-structure">Station or Structure</label>
+            <div class="autocomplete">
+                <input type="text" id="stockpile-structure" placeholder="Type 3 or more letters of the station or structure name" required
+                       autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="stockpile-structure-suggestions"
+                       data-suggest="/stockpiles/structure-suggestions" data-value-input="stockpile-structure-id">
+                <ul class="autocomplete-list" id="stockpile-structure-suggestions" role="listbox" hidden></ul>
+            </div>
+            <input type="hidden" id="stockpile-structure-id" name="structure_id">
+            <p class="muted hint">Lists stations and structures where your characters or their corporations have assets, blueprints, jobs or orders. They're looked up in the hourly refresh, so a new one shows up after the next refresh. Structures need the Structures permission when signing in.</p>
+        </div>
+
+        <div class="scope-fields" data-scope="system" hidden>
+            <label for="stockpile-system">Solar System</label>
+            <div class="autocomplete">
+                <input type="text" id="stockpile-system" placeholder="Type 3 or more letters of the system name" required disabled
+                       autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="stockpile-system-suggestions"
+                       data-suggest="/stockpiles/system-suggestions" data-value-input="stockpile-system-id">
+                <ul class="autocomplete-list" id="stockpile-system-suggestions" role="listbox" hidden></ul>
+            </div>
+            <input type="hidden" id="stockpile-system-id" name="system_id">
+            <p class="muted hint">Counts what you have at every station and structure in the system, and shows how much is at each one. Lists systems where your characters or their corporations have something at a known station or structure.</p>
+        </div>
 
         <div class="actions">
             <button class="btn btn-secondary" type="button" data-close-dialog>Cancel</button>

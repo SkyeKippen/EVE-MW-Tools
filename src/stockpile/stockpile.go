@@ -1,11 +1,12 @@
 // Package stockpile describes stockpiles: named groups of items, and
-// blueprint runs, a user wants at one station or structure. Each user has
-// their own; db saves them.
+// blueprint runs, a user wants at one station or structure, or anywhere in
+// one solar system. Each user has their own; db saves them.
 package stockpile
 
 import (
 	"MeadowWorksTools/src/places"
 	"errors"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -20,13 +21,24 @@ const (
 // user's.
 var ErrNotFound = errors.New("stockpile: not found")
 
-// Stockpile belongs to one user.
+// Stockpile belongs to one user. It's at one place, or system-wide, when it
+// counts every station and structure in System.
 type Stockpile struct {
 	StockpileId   int64
 	Name          string
-	Place         places.Place
+	Place         places.Place  // zero for a system-wide stockpile
+	System        places.System // the place's system, or the whole system
+	SystemWide    bool
 	CreatedByName string
 	Items         []Item // sorted by name
+}
+
+// Where names the stockpile's place, or its system when it's system-wide.
+func (s Stockpile) Where() string {
+	if s.SystemWide {
+		return s.System.Name
+	}
+	return s.Place.DisplayName()
 }
 
 type Item struct {
@@ -35,6 +47,33 @@ type Item struct {
 	Name            string
 	Kind            string // KindItem or KindBlueprintRuns
 	Quantity        int64
+}
+
+// MergeTargets lists, for each stockpile, the user's other stockpiles in the
+// same solar system, which it could be merged into: system-wide ones first,
+// then by name. Stockpiles whose system isn't known yet have none.
+func MergeTargets(list []Stockpile) map[int64][]Stockpile {
+	targets := map[int64][]Stockpile{}
+	for _, s := range list {
+		if s.System.ID == 0 {
+			continue
+		}
+		for _, other := range list {
+			if other.StockpileId != s.StockpileId && other.System.ID == s.System.ID {
+				targets[s.StockpileId] = append(targets[s.StockpileId], other)
+			}
+		}
+		slices.SortStableFunc(targets[s.StockpileId], func(a, b Stockpile) int {
+			if a.SystemWide != b.SystemWide {
+				if a.SystemWide {
+					return -1
+				}
+				return 1
+			}
+			return Compare(a.Name, b.Name)
+		})
+	}
+	return targets
 }
 
 // Less orders names alphanumerically, ignoring case and comparing runs of

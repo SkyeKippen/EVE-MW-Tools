@@ -202,3 +202,70 @@ th[aria-sort="descending"] .sort-button::after {
     border-top: 5px solid currentColor;
     opacity: 1;
 }
+
+/* System-wide stockpiles: an arrow by each item opens rows showing how many
+   are at each station and structure in the system */
+.badge-system { color: var(--accent); }
+
+.breakdown-toggle {
+    position: relative;
+    width: 18px;
+    height: 18px;
+    margin-right: -4px;
+    padding: 0;
+    background: none;
+    border: none;
+    cursor: pointer;
+}
+
+.breakdown-toggle::before {
+    content: "";
+    position: absolute;
+    left: 6px;
+    top: 4px;
+    border-left: 6px solid var(--muted);
+    border-top: 5px solid transparent;
+    border-bottom: 5px solid transparent;
+    transition: transform 0.15s ease;
+}
+
+.breakdown-toggle:hover::before { border-left-color: var(--text); }
+.breakdown-toggle[aria-expanded="true"]::before { transform: rotate(90deg); }
+
+.breakdown-toggle:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+/* items without a breakdown line up with those that have an arrow */
+.system-wide .item-name { padding-left: 22px; }
+.system-wide .item-name:has(.breakdown-toggle) { padding-left: 0; }
+
+.scope-toggle { margin-top: 12px; }
+
+.breakdown-row td {
+    padding-top: 4px;
+    padding-bottom: 4px;
+    font-size: 13px;
+    color: var(--muted);
+    background: var(--stripe);
+}
+
+.breakdown-place { padding-left: 64px !important; }
+
+.merge-form {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+}
+
+.merge-form select {
+    max-width: 200px;
+    padding: 4px 8px;
+    font: inherit;
+    font-size: 13px;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+}

@@ -34,12 +34,12 @@ func LoadPlaceCandidates(ctx context.Context, ownerIDs []int64) ([]int64, error)
 	return pgx.CollectRows(rows, pgx.RowTo[int64])
 }
 
-const placeColumns = `location_id, kind, accessible, name, type_name, owner_name, solar_system, region, checked_at`
+const placeColumns = `location_id, kind, accessible, name, type_name, owner_name, coalesce(solar_system_id, 0), solar_system, region, checked_at`
 
 func scanPlace(row pgx.CollectableRow) (places.Place, error) {
 	var p places.Place
-	err := row.Scan(&p.LocationID, &p.Kind, &p.Accessible, &p.Name, &p.TypeName, &p.OwnerName, &p.System,
-		&p.Region, &p.CheckedAt)
+	err := row.Scan(&p.LocationID, &p.Kind, &p.Accessible, &p.Name, &p.TypeName, &p.OwnerName, &p.SystemID,
+		&p.System, &p.Region, &p.CheckedAt)
 	return p, err
 }
 
@@ -72,10 +72,13 @@ func SavePlace(ctx context.Context, p places.Place) error {
 		return err
 	}
 	_, err = conn.Exec(ctx,
-		`INSERT INTO lifetime_indy.places (`+placeColumns+`) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		`INSERT INTO lifetime_indy.places (location_id, kind, accessible, name, type_name, owner_name,
+			solar_system_id, solar_system, region, checked_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		ON CONFLICT (location_id) DO UPDATE SET kind = $2, accessible = $3, name = $4, type_name = $5,
-		owner_name = $6, solar_system = $7, region = $8, checked_at = $9`,
-		p.LocationID, p.Kind, p.Accessible, p.Name, p.TypeName, p.OwnerName, p.System, p.Region, p.CheckedAt)
+		owner_name = $6, solar_system_id = $7, solar_system = $8, region = $9, checked_at = $10`,
+		p.LocationID, p.Kind, p.Accessible, p.Name, p.TypeName, p.OwnerName, nullIfZero(p.SystemID), p.System,
+		p.Region, p.CheckedAt)
 	return err
 }
 
@@ -95,6 +98,75 @@ func SearchOwnerPlaces(ctx context.Context, ownerIDs []int64, query string, limi
 		return nil, err
 	}
 	return pgx.CollectRows(rows, scanPlace)
+}
+
+// LoadPlacesInSystems returns the saved stations and structures in each of
+// the solar systems, keyed by system ID.
+func LoadPlacesInSystems(ctx context.Context, systemIDs []int64) (map[int64][]places.Place, error) {
+	conn, err := connectDB()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := conn.Query(ctx,
+		`SELECT `+placeColumns+` FROM lifetime_indy.places WHERE solar_system_id = ANY($1)`, systemIDs)
+	if err != nil {
+		return nil, err
+	}
+	list, err := pgx.CollectRows(rows, scanPlace)
+	if err != nil {
+		return nil, err
+	}
+	bySystem := map[int64][]places.Place{}
+	for _, p := range list {
+		bySystem[p.SystemID] = append(bySystem[p.SystemID], p)
+	}
+	return bySystem, nil
+}
+
+// SearchOwnerSystems returns up to limit solar systems whose name contains
+// query, ignoring case, where the owners have something at a saved station
+// or structure.
+func SearchOwnerSystems(ctx context.Context, ownerIDs []int64, query string, limit int) ([]places.System, error) {
+	conn, err := connectDB()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := conn.Query(ctx,
+		`SELECT DISTINCT solar_system_id, solar_system, region FROM lifetime_indy.places
+		WHERE location_id IN (`+placeCandidates+`) AND solar_system_id IS NOT NULL
+			AND solar_system ILIKE '%' || $2 || '%'
+		ORDER BY solar_system LIMIT $3`,
+		ownerIDs, escapeLike(strings.TrimSpace(query)), limit)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (places.System, error) {
+		var s places.System
+		err := row.Scan(&s.ID, &s.Name, &s.Region)
+		return s, err
+	})
+}
+
+// LoadSystems returns the names and regions of the solar systems, keyed by
+// ID, from the saved places in them.
+func LoadSystems(ctx context.Context, systemIDs []int64) (map[int64]places.System, error) {
+	conn, err := connectDB()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := conn.Query(ctx,
+		`SELECT DISTINCT ON (solar_system_id) solar_system_id, solar_system, region FROM lifetime_indy.places
+		WHERE solar_system_id = ANY($1)`, systemIDs)
+	if err != nil {
+		return nil, err
+	}
+	found := map[int64]places.System{}
+	var s places.System
+	_, err = pgx.ForEachRow(rows, []any{&s.ID, &s.Name, &s.Region}, func() error {
+		found[s.ID] = s
+		return nil
+	})
+	return found, err
 }
 
 // escapeLike stops % and _ in a search from acting as wildcards.

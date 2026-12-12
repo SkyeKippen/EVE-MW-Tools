@@ -23,9 +23,17 @@ type Place struct {
 	Name       string    `json:"name"`
 	TypeName   string    `json:"type"`
 	OwnerName  string    `json:"owner"`
+	SystemID   int64     `json:"systemId"` // 0 until looked up, or when unreadable
 	System     string    `json:"system"`
 	Region     string    `json:"region"`
 	CheckedAt  time.Time `json:"-"`
+}
+
+// System is a solar system with stations or structures in it.
+type System struct {
+	ID     int64  `json:"id"`
+	Name   string `json:"name"`
+	Region string `json:"region"`
 }
 
 // How long a saved place is trusted before it's looked up again. Refusals
@@ -36,12 +44,26 @@ const (
 	RecheckInaccessibleAfter = 24 * time.Hour
 )
 
-// IsStale reports whether the place should be looked up again.
+// IsStale reports whether the place should be looked up again. A readable
+// place saved before solar system IDs were kept is stale, so system-wide
+// stockpiles can count it.
 func (p Place) IsStale(now time.Time) bool {
+	if p.Accessible && p.SystemID == 0 {
+		return true
+	}
 	if p.Accessible {
 		return now.Sub(p.CheckedAt) >= RecheckAfter
 	}
 	return now.Sub(p.CheckedAt) >= RecheckInaccessibleAfter
+}
+
+// DisplayName is the place's name, or a stand-in for a structure no
+// character could read.
+func (p Place) DisplayName() string {
+	if p.Name != "" {
+		return p.Name
+	}
+	return "Unknown structure"
 }
 
 // maxHops stops a broken chain of containers from looping forever.

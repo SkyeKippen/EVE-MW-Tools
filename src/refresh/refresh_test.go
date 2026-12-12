@@ -128,6 +128,11 @@ func TestRefreshSavesEverything(t *testing.T) {
 	if stationName != "Jita IV - Moon 4 - Caldari Navy Assembly Plant" || structureRegion != "Domain" {
 		t.Errorf("places %q, %q", stationName, structureRegion)
 	}
+	var stationSystem int64
+	conn.QueryRow(ctx, `SELECT solar_system_id FROM lifetime_indy.places WHERE location_id = 60003760`).Scan(&stationSystem)
+	if stationSystem != 30000142 {
+		t.Errorf("station's solar system %d, want 30000142", stationSystem)
+	}
 	var assetPlace, blueprintPlace int64
 	conn.QueryRow(ctx, `SELECT place_id FROM lifetime_indy.assets WHERE item_id = 1`).Scan(&assetPlace)
 	conn.QueryRow(ctx, `SELECT place_id FROM lifetime_indy.blueprints WHERE item_id = 3`).Scan(&blueprintPlace)

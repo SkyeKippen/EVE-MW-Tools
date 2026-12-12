@@ -3,7 +3,7 @@
 // suggestParams function), which returns [{id, name, ...}], and lists the
 // names under the input. Picking one fills the input and puts the id in the
 // hidden input named by data-value-input; typing again clears it, so a form
-// can only be sent with a picked suggestion.
+// can only be sent with a picked suggestion. A disabled input is skipped.
 (function () {
     const MIN_CHARS = 3;
 
@@ -132,7 +132,7 @@
 
         // Only let the form send a picked suggestion.
         input.form.addEventListener("submit", function (e) {
-            if (!valueInput.value) {
+            if (!input.disabled && !valueInput.value) {
                 e.preventDefault();
                 input.setCustomValidity("Pick one of the suggestions.");
                 input.reportValidity();

@@ -1,5 +1,8 @@
-// Stockpiles page: opens the New Stockpile and Add Item dialogs, and switches
-// the Add Item dialog between items and blueprint runs.
+// Stockpiles page: opens the New Stockpile and Add Item dialogs, switches
+// the New Stockpile dialog between a station or structure and a whole
+// system, switches the Add Item dialog between items and blueprint runs, and
+// fills in counts, with a per-structure breakdown for system-wide
+// stockpiles.
 (function () {
     const addItemTarget = document.getElementById("add-item-stockpile");
     const addItemStockpileId = document.getElementById("add-item-stockpile-id");
@@ -31,6 +34,27 @@
         });
     });
 
+    // New Stockpile: only the picked scope's field is shown and sent.
+    function updateScope() {
+        const scope = document.querySelector("input[name=scope]:checked").value;
+        document.querySelectorAll(".scope-fields").forEach(function (fields) {
+            const shown = fields.dataset.scope === scope;
+            fields.hidden = !shown;
+            fields.querySelectorAll("input[data-suggest]").forEach(function (input) {
+                input.disabled = !shown;
+            });
+        });
+    }
+
+    document.querySelectorAll("input[name=scope]").forEach(function (radio) {
+        radio.addEventListener("change", function () {
+            updateScope();
+            const field = document.querySelector(".scope-fields:not([hidden]) input[data-suggest]");
+            field.resetSuggestion();
+            field.focus();
+        });
+    });
+
     document.querySelectorAll("[data-open-dialog]").forEach(function (button) {
         button.addEventListener("click", function () {
             const dialog = document.getElementById(button.dataset.openDialog);
@@ -44,6 +68,7 @@
                 addItemStockpileId.value = button.dataset.stockpileId;
                 updateKind();
             }
+            if (dialog.id === "new-stockpile") updateScope();
             dialog.showModal();
         });
     });
@@ -160,6 +185,60 @@
         showLevel(row.querySelector(".level"), fraction);
     }
 
+    // Adds a system-wide stockpile item's per-structure counts as rows under
+    // it, hidden until its arrow is clicked. Each shows what's at one station
+    // or structure, and for items, what that's worth.
+    function addBreakdown(row, places, runs, price) {
+        if (!places || places.length === 0) return;
+        const columns = row.cells.length;
+        row.breakdownRows = places.map(function (place) {
+            const sub = document.createElement("tr");
+            sub.className = "breakdown-row";
+            sub.hidden = true;
+            const name = document.createElement("td");
+            name.colSpan = 3;
+            name.className = "breakdown-place";
+            name.textContent = place.name;
+            const count = document.createElement("td");
+            count.className = "num";
+            if (runs) {
+                if (place.runs.bpo) {
+                    count.textContent = "BPO";
+                    count.title = place.runs.runs > 0
+                        ? "An original is here, plus " + place.runs.runs.toLocaleString("en-US") + " runs on copies"
+                        : "An original is here";
+                } else {
+                    withUnit(count, place.runs.runs, "runs");
+                }
+            } else {
+                withUnit(count, place.units, "units");
+            }
+            const blank = document.createElement("td");
+            blank.colSpan = 2;
+            const value = document.createElement("td");
+            value.className = "num";
+            if (!runs && typeof price === "number") showValue(value, place.units * price, "");
+            const rest = document.createElement("td");
+            rest.colSpan = columns - 7;
+            sub.append(name, count, blank, value, rest);
+            return sub;
+        });
+        row.after(...row.breakdownRows);
+
+        const toggle = document.createElement("button");
+        toggle.type = "button";
+        toggle.className = "breakdown-toggle";
+        toggle.setAttribute("aria-expanded", "false");
+        toggle.title = "Show how many are at each station and structure";
+        toggle.setAttribute("aria-label", "Show each station and structure");
+        toggle.addEventListener("click", function () {
+            const open = toggle.getAttribute("aria-expanded") !== "true";
+            toggle.setAttribute("aria-expanded", open ? "true" : "false");
+            row.breakdownRows.forEach(function (sub) { sub.hidden = !open; });
+        });
+        row.cells[0].querySelector(".item-name").prepend(toggle);
+    }
+
     // Fill in the In Station column from the assets saved by the hourly
     // refresh.
     const countCells = document.querySelectorAll("[data-count-key]");
@@ -176,6 +255,7 @@
                     if (cell.hasAttribute("data-runs")) {
                         anyRuns = true;
                         const found = data.runs[cell.dataset.countKey] || { runs: 0, bpo: false };
+                        addBreakdown(cell.closest("tr"), (data.places || {})[cell.dataset.countKey], true);
                         if (found.bpo) {
                             // an original makes as many runs as wanted
                             cell.textContent = "BPO";
@@ -196,6 +276,8 @@
                     const count = data.counts[cell.dataset.countKey] || 0;
                     showCount(cell, count, "units", wanted);
                     const typeId = cell.dataset.countKey.split("-")[1];
+                    addBreakdown(cell.closest("tr"), (data.places || {})[cell.dataset.countKey], false,
+                        (data.prices || {})[typeId]);
                     showValues(cell.closest("tr"), count, Math.max(wanted - count, 0), (data.prices || {})[typeId],
                         "No Jita sell price for this item");
                 });
@@ -257,7 +339,9 @@
                 const column = th.cellIndex;
                 const type = th.dataset.sort;
                 const body = table.tBodies[0];
-                const rows = Array.from(body.rows).filter(function (row) { return !row.querySelector("td.empty"); });
+                const rows = Array.from(body.rows).filter(function (row) {
+                    return !row.querySelector("td.empty") && !row.classList.contains("breakdown-row");
+                });
                 rows.sort(function (a, b) {
                     const x = sortValue(a, column, type);
                     const y = sortValue(b, column, type);
@@ -269,7 +353,8 @@
                     }
                     return ascending ? order : -order;
                 });
-                rows.forEach(function (row) { body.appendChild(row); });
+                // each item's per-structure rows stay under it
+                rows.forEach(function (row) { body.append(row, ...(row.breakdownRows || [])); });
             });
         });
     });
