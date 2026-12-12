@@ -5,6 +5,7 @@ import (
 	"MeadowWorksTools/src/esi"
 	"MeadowWorksTools/src/sde"
 	"context"
+	"time"
 )
 
 // ScopeCorporationDivisions lets the refresh read a corporation's hangar
@@ -27,16 +28,22 @@ func containerIDs(assets []esi.Asset) []int64 {
 	return ids
 }
 
+// sdeWait is how long saving container names waits for the SDE, which
+// tells containers apart. The refresh right after the server starts runs
+// while the SDE is still loading, and skipping the names then would leave
+// them missing until the next hourly refresh.
+var sdeWait = 5 * time.Minute
+
 // saveContainerNames saves the names the owner gave the cargo containers
 // among assets, their whole asset list just saved. It does nothing when
-// the assets couldn't be read, or the SDE that tells containers apart
-// isn't loaded yet, so the names saved last time stay.
+// the assets couldn't be read, so the names saved last time stay, and
+// fails when the SDE still isn't loaded after sdeWait.
 func saveContainerNames(ctx context.Context, ownerID int64, assets []esi.Asset, accessToken string, lookUp assetNamesFunc) error {
 	if assets == nil {
 		return nil
 	}
-	if _, err := sde.Volumes(); err != nil {
-		return nil
+	if !sde.WaitLoaded(ctx, sdeWait) {
+		return sde.ErrNotLoaded
 	}
 	ids := containerIDs(assets)
 	var names []esi.AssetName

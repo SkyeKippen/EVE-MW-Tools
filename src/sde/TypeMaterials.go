@@ -151,6 +151,28 @@ func Blueprints() (map[int64]Blueprint, error) {
 	return loaded.blueprints, loadErr
 }
 
+// WaitLoaded waits up to timeout for the SDE to finish loading, and
+// reports whether it has. It gives up early when ctx is done.
+func WaitLoaded(ctx context.Context, timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for {
+		mu.Lock()
+		err := loadErr
+		mu.Unlock()
+		if err == nil {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(time.Second):
+		}
+	}
+}
+
 // LoadInBackground reads the SDE files, downloading the SDE first when
 // data/sde is missing any of them, retrying every hour until it works.
 func LoadInBackground() {

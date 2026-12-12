@@ -25,6 +25,7 @@ func TestRefreshSavesEverything(t *testing.T) {
 	}
 	t.Setenv("DATABASE_URL", url)
 	t.Setenv("TOKEN_ENCRYPTION_KEY", "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=")
+	sdeWait = 0 // the SDE isn't loaded here, so don't wait for it
 	ctx := context.Background()
 
 	conn, err := pgx.Connect(ctx, url)

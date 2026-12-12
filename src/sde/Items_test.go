@@ -1,6 +1,9 @@
 package sde
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
 
 func TestSearch(t *testing.T) {
 	data := sdeData{items: map[int64]*Item{}, groups: map[int64]Group{
@@ -33,5 +36,20 @@ func TestSearch(t *testing.T) {
 	}
 	if item, ok := Get(688); !ok || item.BasePrice != 285000 || TypeName(99) != "" {
 		t.Errorf("Get = %v, %v", item, ok)
+	}
+}
+
+func TestWaitLoaded(t *testing.T) {
+	if WaitLoaded(context.Background(), 0) {
+		t.Errorf("loaded before anything was")
+	}
+	setLoaded(sdeData{typeGroups: map[int64]int64{17366: 448}}, nil)
+	defer func() {
+		mu.Lock()
+		loaded, loadErr = sdeData{}, ErrNotLoaded
+		mu.Unlock()
+	}()
+	if !WaitLoaded(context.Background(), 0) || !IsContainer(17366) || IsContainer(587) {
+		t.Errorf("WaitLoaded or IsContainer wrong once loaded")
 	}
 }
