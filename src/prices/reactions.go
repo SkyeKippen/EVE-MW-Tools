@@ -99,3 +99,20 @@ func ValueReactions(list []Price, intermediates map[int64]Reaction, unrefined ma
 	slices.SortFunc(list, func(a, b Price) int { return cmp.Compare(a.TypeId, b.TypeId) })
 	return list
 }
+
+// ReactionChanges works out, for one day's saved prices, which reaction
+// products ValueReactions would price differently: their new prices, and
+// new entries for products that had no price. saved isn't changed.
+func ReactionChanges(saved []Price, intermediates map[int64]Reaction, unrefined map[int64]map[int64]int64) []Price {
+	before := make(map[int64]float64, len(saved))
+	for _, p := range saved {
+		before[p.TypeId] = p.SellPrice
+	}
+	var changes []Price
+	for _, p := range ValueReactions(slices.Clone(saved), intermediates, unrefined) {
+		if old, ok := before[p.TypeId]; !ok || old != p.SellPrice {
+			changes = append(changes, p)
+		}
+	}
+	return changes
+}

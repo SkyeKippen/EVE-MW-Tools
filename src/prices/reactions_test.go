@@ -1,6 +1,9 @@
 package prices
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestValueReactions(t *testing.T) {
 	const (
@@ -65,5 +68,26 @@ func TestValueReactionsUsesFlooredIntermediates(t *testing.T) {
 	// 2 is floored at 105, so 3 is 0.5 * 10 * 105
 	if len(got) != 3 || got[1].SellPrice != 105 || got[2].TypeId != 3 || got[2].SellPrice != 525 {
 		t.Errorf("got %+v", got)
+	}
+}
+
+func TestReactionChanges(t *testing.T) {
+	saved := []Price{{TypeId: 1, SellPrice: 100}, {TypeId: 2, SellPrice: 1}, {TypeId: 4, SellPrice: 500}}
+	intermediates := map[int64]Reaction{
+		2: {Quantity: 1, Inputs: map[int64]int64{1: 1}},
+		4: {Quantity: 1, Inputs: map[int64]int64{1: 1}}, // market is higher: unchanged
+	}
+	got := ReactionChanges(saved, intermediates, map[int64]map[int64]int64{3: {2: 10}})
+	if len(got) != 2 || got[0].TypeId != 2 || got[0].SellPrice != 105 || got[1].TypeId != 3 || got[1].SellPrice != 525 {
+		t.Errorf("got %+v", got)
+	}
+	if saved[1].SellPrice != 1 {
+		t.Errorf("saved changed: %+v", saved)
+	}
+	// running it again on the new prices changes nothing
+	again := append(slices.Clone(saved), got[1])
+	again[1] = got[0]
+	if more := ReactionChanges(again, intermediates, map[int64]map[int64]int64{3: {2: 10}}); len(more) != 0 {
+		t.Errorf("second run changed %+v", more)
 	}
 }
