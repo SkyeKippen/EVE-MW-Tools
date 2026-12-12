@@ -80,3 +80,36 @@ func LoadDeliveriesOfProducts(ctx context.Context, productIDs []int64) ([]Delive
 		return job, err
 	})
 }
+
+// LoadJitaPriceDays returns every day with saved Jita sell prices, oldest
+// first.
+func LoadJitaPriceDays(ctx context.Context) ([]time.Time, error) {
+	conn, err := connectDB()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := conn.Query(ctx,
+		`SELECT DISTINCT price_date FROM lifetime_indy.jita_sell_prices ORDER BY price_date`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[time.Time])
+}
+
+// BackfillJitaPrices adds a Jita sell price for the type on each of the
+// days, with no order book details since none were seen. Days that already
+// have a price keep it.
+func BackfillJitaPrices(ctx context.Context, typeID int64, byDay map[time.Time]float64) error {
+	conn, err := connectDB()
+	if err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
+		batch := &pgx.Batch{}
+		for day, price := range byDay {
+			batch.Queue(`INSERT INTO lifetime_indy.jita_sell_prices (type_id, price_date, sell_price)
+				VALUES ($1, $2, $3) ON CONFLICT (type_id, price_date) DO NOTHING`, typeID, day, price)
+		}
+		return tx.SendBatch(ctx, batch).Close()
+	})
+}
