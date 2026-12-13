@@ -147,11 +147,34 @@
         cell.appendChild(unit);
     }
 
-    function showCount(cell, count, unitText, wanted) {
+    // inProduction is how many running jobs will add, or null when not
+    // known or not counted (blueprint runs).
+    function showCount(cell, count, unitText, wanted, inProduction) {
         withUnit(cell, count, unitText);
         cell.dataset.sortValue = count;
         cell.classList.add(count >= wanted ? "stock-met" : "stock-short");
-        showProgress(cell, Math.max(wanted - count, 0), unitText, wanted > 0 ? count / wanted : 1);
+        const projected = inProduction ? (wanted > 0 ? (count + inProduction) / wanted : 1) : null;
+        showProgress(cell, Math.max(wanted - count, 0), unitText, wanted > 0 ? count / wanted : 1, projected);
+    }
+
+    // Fills in an In Production cell: how many running jobs will make, a
+    // dash when that isn't counted, with emptyTitle saying why.
+    function showProduction(row, inProduction, emptyTitle) {
+        const cell = row.querySelector(".production-cell");
+        if (!cell) return;
+        if (inProduction === null) {
+            const dash = document.createElement("span");
+            dash.className = "muted";
+            dash.textContent = "—";
+            cell.replaceChildren(dash);
+            cell.title = emptyTitle;
+            cell.dataset.sortValue = -1;
+            return;
+        }
+        withUnit(cell, inProduction, "units");
+        cell.dataset.sortValue = inProduction;
+        cell.classList.toggle("muted", inProduction === 0);
+        cell.classList.toggle("in-production", inProduction > 0);
     }
 
     // 1234567890 -> "1.23b"
@@ -192,14 +215,28 @@
     }
 
     // Shows a level bar in a Level cell: the bar stops at full, but the
-    // percent shows any extra, e.g. 130%.
-    function showLevel(level, fraction) {
+    // percent shows any extra, e.g. 130%. projected, when above fraction, is
+    // the level once the running jobs are delivered, drawn as a dashed fill
+    // past the solid one.
+    function showLevel(level, fraction, projected) {
         level.parentElement.dataset.sortValue = fraction;
+        level.parentElement.dataset.projected = projected > fraction ? projected : fraction;
         const filled = Math.min(fraction, 1);
         const fill = level.querySelector(".level-fill");
         fill.style.width = (filled * 100) + "%";
         // red at empty, through amber, to green at full
         fill.style.backgroundColor = "hsl(" + Math.round(filled * 120) + ", 70%, 45%)";
+        const ahead = level.querySelector(".level-projected");
+        if (ahead && projected > fraction) {
+            const willFill = Math.min(projected, 1);
+            ahead.style.width = (willFill * 100) + "%";
+            ahead.style.setProperty("--projected-color", "hsl(" + Math.round(willFill * 120) + ", 70%, 45%)");
+            ahead.hidden = false;
+            level.title = "Once the jobs in production are delivered: " + Math.floor(projected * 100) + "%";
+        } else if (ahead) {
+            ahead.hidden = true;
+            level.removeAttribute("title");
+        }
         level.querySelector(".level-percent").textContent = Math.floor(fraction * 100) + "%";
         level.hidden = false;
     }
@@ -211,12 +248,13 @@
     function showTotals(table) {
         const total = table.querySelector("tfoot .stockpile-total");
         if (!total) return;
-        let stock = 0, missing = 0, priced = 0, levels = 0, rows = 0;
+        let stock = 0, missing = 0, priced = 0, levels = 0, projected = 0, rows = 0;
         table.tBodies[0].querySelectorAll("tr").forEach(function (row) {
             const level = row.querySelector(".level-cell");
             if (!level || level.dataset.sortValue === undefined) return;
             rows++;
             levels += Math.min(Number(level.dataset.sortValue), 1);
+            projected += Math.min(Number(level.dataset.projected), 1);
             const value = Number(row.querySelector(".stock-value").dataset.sortValue);
             if (value >= 0) {
                 priced++;
@@ -229,7 +267,7 @@
             total.querySelectorAll(".value-cell").forEach(function (c) { c.textContent = ""; });
             return;
         }
-        showLevel(total.querySelector(".level"), levels / rows);
+        showLevel(total.querySelector(".level"), levels / rows, projected / rows);
         const unpricedTitle = "None of these items have a Jita sell price";
         showValue(total.querySelector(".stock-value"), priced > 0 ? stock : null, unpricedTitle);
         showValue(total.querySelector(".missing-value"), priced > 0 ? missing : null, unpricedTitle);
@@ -237,8 +275,9 @@
 
     // Fills in the Missing and Level cells next to an In Station cell.
     // fraction is how much of Wanted is in station; the bar stops at full,
-    // but the percent shows any extra, e.g. 130%.
-    function showProgress(cell, missing, unitText, fraction) {
+    // but the percent shows any extra, e.g. 130%. projected is the fraction
+    // once production is delivered, or null.
+    function showProgress(cell, missing, unitText, fraction, projected) {
         const row = cell.closest("tr");
         const missingCell = row.querySelector(".missing-cell");
         withUnit(missingCell, missing, unitText);
@@ -246,7 +285,7 @@
         missingCell.classList.toggle("stock-short", missing > 0);
         missingCell.classList.toggle("muted", missing === 0);
 
-        showLevel(row.querySelector(".level"), fraction);
+        showLevel(row.querySelector(".level"), fraction, projected);
     }
 
     // Adds a system-wide stockpile item's per-structure counts as rows under
@@ -278,12 +317,12 @@
                 withUnit(count, place.units, "units");
             }
             const blank = document.createElement("td");
-            blank.colSpan = 2;
+            blank.colSpan = 3; // Missing, In Production and Level
             const value = document.createElement("td");
             value.className = "num";
             if (!runs && typeof price === "number") showValue(value, place.units * price, "");
             const rest = document.createElement("td");
-            rest.colSpan = columns - 7;
+            rest.colSpan = columns - 8;
             sub.append(name, count, blank, value, rest);
             return sub;
         });
@@ -325,7 +364,7 @@
                         notFound.textContent = "Container not found";
                         cell.replaceChildren(notFound);
                         cell.dataset.sortValue = -1;
-                        cell.closest("tr").querySelectorAll(".missing-cell, .value-cell").forEach(function (c) {
+                        cell.closest("tr").querySelectorAll(".missing-cell, .production-cell, .value-cell").forEach(function (c) {
                             c.textContent = "";
                         });
                         return;
@@ -343,17 +382,22 @@
                             cell.classList.add("stock-met");
                             // an original outranks any number of runs
                             cell.dataset.sortValue = Number.MAX_SAFE_INTEGER;
-                            showProgress(cell, 0, "runs", 1);
+                            showProgress(cell, 0, "runs", 1, null);
+                            showProduction(cell.closest("tr"), null, "Only items are counted in production");
                             showValues(cell.closest("tr"), 0, 0, null, "Blueprint runs aren't valued");
                             return;
                         }
-                        showCount(cell, found.runs, "runs", wanted);
+                        showCount(cell, found.runs, "runs", wanted, null);
+                        showProduction(cell.closest("tr"), null, "Only items are counted in production");
                         showValues(cell.closest("tr"), 0, 0, null, "Blueprint runs aren't valued");
                         return;
                     }
                     const count = data.counts[cell.dataset.countKey] || 0;
-                    showCount(cell, count, "units", wanted);
                     const typeId = cell.dataset.countKey.split("-")[1];
+                    const inProduction = data.inProduction ? (data.inProduction[typeId] || 0) : null;
+                    showCount(cell, count, "units", wanted, inProduction);
+                    showProduction(cell.closest("tr"), inProduction,
+                        "Couldn't work out what's in production right now. Reload in a minute to try again.");
                     addBreakdown(cell.closest("tr"), (data.places || {})[cell.dataset.countKey], false,
                         (data.prices || {})[typeId]);
                     showValues(cell.closest("tr"), count, Math.max(wanted - count, 0), (data.prices || {})[typeId],
@@ -377,7 +421,7 @@
                     unavailable.title = "Couldn't read your saved assets. Reload to try again.";
                     unavailable.textContent = "Unavailable";
                     cell.replaceChildren(unavailable);
-                    cell.closest("tr").querySelectorAll(".missing-cell, .value-cell").forEach(function (c) {
+                    cell.closest("tr").querySelectorAll(".missing-cell, .production-cell, .value-cell").forEach(function (c) {
                         c.textContent = "";
                     });
                 });

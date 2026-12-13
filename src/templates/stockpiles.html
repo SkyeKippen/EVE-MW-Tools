@@ -59,6 +59,7 @@
                                 <th class="num" data-sort="number" title="How many are at {{.Place.DisplayName}} now, in your characters' and corporations' hangars">In Station</th>
                                 {{end}}
                                 <th class="num" data-sort="number" title="How many more are needed to reach Wanted">Missing</th>
+                                <th class="num" data-sort="number" title="How many your characters' running manufacturing and reaction jobs will make, from their own and their corporations' jobs, as saved by the hourly refresh. The dashed part of the Level bar shows the level once they're delivered.">In Production</th>
                                 <th data-sort="number" title="How much of Wanted is {{if .SystemWide}}in the system{{else if .Container}}in the container{{else}}in station{{end}}">Level</th>
                                 <th class="num" data-sort="number" title="What {{if .SystemWide}}In System{{else if .Container}}In Container{{else}}In Station{{end}} is worth at the Jita sell price">Stockpile Value</th>
                                 <th class="num" data-sort="number" title="What Missing would cost at the Jita sell price">Missing Value</th>
@@ -81,9 +82,10 @@
                                 <td class="num stock-count" data-count-key="{{$stockpileId}}-{{.TypeId}}" data-wanted="{{.Quantity}}"
                                     {{- if eq .Kind $.KindRuns}} data-runs{{end}}><span class="muted">Loading…</span></td>
                                 <td class="num missing-cell"><span class="muted">…</span></td>
+                                <td class="num production-cell"><span class="muted">…</span></td>
                                 <td class="level-cell">
                                     <span class="level" hidden>
-                                        <span class="level-bar"><span class="level-fill"></span></span>
+                                        <span class="level-bar"><span class="level-projected"></span><span class="level-fill"></span></span>
                                         <span class="level-percent"></span>
                                     </span>
                                 </td>
@@ -98,16 +100,16 @@
                                 </td>
                             </tr>
                         {{else}}
-                            <tr><td class="empty" colspan="9">Nothing in this stockpile yet.</td></tr>
+                            <tr><td class="empty" colspan="10">Nothing in this stockpile yet.</td></tr>
                         {{end}}
                         </tbody>
                         {{if .Items}}
                         <tfoot>
                             <tr class="stockpile-total">
-                                <th colspan="5">Total</th>
+                                <th colspan="6">Total</th>
                                 <th class="level-cell" title="The average of each item's level, counting overstocked items as full">
                                     <span class="level" hidden>
-                                        <span class="level-bar"><span class="level-fill"></span></span>
+                                        <span class="level-bar"><span class="level-projected"></span><span class="level-fill"></span></span>
                                         <span class="level-percent"></span>
                                     </span>
                                 </th>

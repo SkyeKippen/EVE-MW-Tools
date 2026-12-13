@@ -4,6 +4,7 @@ import (
 	"MeadowWorksTools/src/auth"
 	"MeadowWorksTools/src/db"
 	"MeadowWorksTools/src/places"
+	"MeadowWorksTools/src/refresh"
 	"MeadowWorksTools/src/sde"
 	"MeadowWorksTools/src/stockpile"
 	"context"
@@ -332,6 +333,10 @@ type stockpileCountsResponse struct {
 	CharacterBlueprints bool                              `json:"characterBlueprints"`
 	CorpBlueprints      bool                              `json:"corpBlueprints"`
 	Prices              map[int64]float64                 `json:"prices"` // Jita sell price of items, by type ID
+	// InProduction is how many of each item type the running manufacturing
+	// and reaction jobs of the user's characters will make, by type ID, nil
+	// when that couldn't be worked out (e.g. the SDE is still loading).
+	InProduction map[int64]int64 `json:"inProduction"`
 }
 
 func loadStockpileCounts(ctx context.Context, userID int64) (stockpileCountsResponse, error) {
@@ -381,12 +386,43 @@ func loadStockpileCounts(ctx context.Context, userID int64) (stockpileCountsResp
 	if err != nil {
 		return res, fmt.Errorf("containers: %w", err)
 	}
+	if res.InProduction, err = loadInProduction(ctx, userID); err != nil {
+		// the rest of the page still works without it
+		log.Printf("loadStockpileCounts: user %d: in production: %v", userID, err)
+		res.InProduction = nil
+	}
 	counts := stockpile.Count(list, inSystem, stock, runs, inContainer)
 	res.Counts, res.Runs, res.Places = counts.Units, counts.Runs, counts.Places
 	res.MissingContainers = counts.MissingContainers
 	res.CharacterAssets, res.CorpAssets = savedAssets[db.OwnerCharacter], savedAssets[db.OwnerCorporation]
 	res.CharacterBlueprints, res.CorpBlueprints = savedBlueprints[db.OwnerCharacter], savedBlueprints[db.OwnerCorporation]
 	return res, nil
+}
+
+// loadInProduction adds up, by product type, what the running, paused and
+// ready-to-deliver manufacturing and reaction jobs installed by the user's
+// characters will make, from their own and their corporations' saved job
+// lists. Corpmates' jobs never count. It reads only the DB and the SDE.
+func loadInProduction(ctx context.Context, userID int64) (map[int64]int64, error) {
+	linked, err := db.ListUserCharacters(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("characters: %w", err)
+	}
+	characterIDs := make([]int64, 0, len(linked))
+	for _, character := range linked {
+		characterIDs = append(characterIDs, character.CharacterID)
+	}
+	byInstaller, err := refresh.ActiveIndustry(ctx, characterIDs)
+	if err != nil {
+		return nil, err
+	}
+	total := map[int64]int64{}
+	for _, products := range byInstaller {
+		for typeID, quantity := range products {
+			total[typeID] += quantity
+		}
+	}
+	return total, nil
 }
 
 // handleItemSuggestions returns item types matching ?q= as JSON, for the Add

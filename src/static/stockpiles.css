@@ -148,6 +148,29 @@
     background: var(--switch-off);
 }
 
+/* The level once the jobs in production are delivered: a dashed fill
+   behind the solid one, in the colour of the level it will reach. */
+.level-projected {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 0;
+    box-sizing: border-box;
+    border: 1px dashed var(--projected-color, currentColor);
+    border-radius: 999px;
+    background: repeating-linear-gradient(-45deg,
+        var(--projected-color, currentColor) 0 3px, transparent 3px 6px);
+    opacity: 0.55;
+    transition: width 0.3s ease;
+}
+
+.level-projected[hidden] {
+    display: none;
+}
+
+.in-production {
+    color: var(--industry);
+}
+
 .level-fill {
     position: absolute;
     inset: 0 auto 0 0;
