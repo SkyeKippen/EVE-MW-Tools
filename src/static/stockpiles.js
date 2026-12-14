@@ -181,8 +181,15 @@
                 addItemTarget.textContent = button.dataset.stockpileName;
                 addItemStockpileId.value = button.dataset.stockpileId;
                 updateKind();
+                const changing = Boolean(button.dataset.typeId);
+                document.getElementById("add-item-title").textContent = changing ? button.textContent.trim() + " Item" : "Add Item";
+                document.getElementById("add-item-submit").textContent = changing ? "Save" : "Add to Stockpile";
                 if (button.dataset.typeId) {
-                    // Override: set a generated item's amount by hand
+                    // Override or Edit: change one item's amount
+                    if (button.dataset.kind === runsChoice.value) {
+                        runsChoice.checked = true;
+                        updateKind();
+                    }
                     typeInput.value = button.dataset.typeName;
                     document.getElementById("add-item-type-id").value = button.dataset.typeId;
                     quantityInput.value = button.dataset.quantity;

@@ -363,3 +363,8 @@ th[aria-sort="descending"] .sort-button::after {
     clip: rect(0 0 0 0);
     white-space: nowrap;
 }
+.row-buttons {
+    display: flex;
+    gap: 6px;
+    justify-content: flex-end;
+}
