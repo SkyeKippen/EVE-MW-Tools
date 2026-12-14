@@ -85,7 +85,7 @@ body > main { flex: 1 0 auto; }
     flex-wrap: wrap;
     justify-content: space-between;
     gap: 4px 24px;
-    padding: 10px 5%;
+    padding: 10px 2.5%;
     border-top: 1px solid var(--line);
     color: var(--muted);
     font-size: 12px;
@@ -120,10 +120,10 @@ header.banner {
     border-bottom: 3px solid #1f4650;
 }
 
-/* Banner and page span the full browser width, with a 5% margin each side. */
+/* Banner and page span the full browser width, with a 2.5% margin each side. */
 .banner-inner {
     position: relative;
-    margin: 0 5%;
+    margin: 0 2.5%;
     height: 56px;
     display: flex;
     align-items: center;
@@ -177,7 +177,7 @@ header.banner nav a.active {
 
 /* Page layout */
 .page {
-    margin: 0 5%;
+    margin: 0 2.5%;
     padding: 24px 0 48px;
 }
 
