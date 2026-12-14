@@ -310,8 +310,10 @@ th[aria-sort="descending"] .sort-button::after {
     border: 1px solid currentColor;
 }
 
-/* New Stockpile: the optional container */
-#stockpile-container {
+/* New Stockpile: the optional container, Generate From and Structure rigs */
+#stockpile-container,
+#stockpile-source,
+#stockpile-rig {
     width: 100%;
     padding: 8px 10px;
     font: inherit;
@@ -319,6 +321,14 @@ th[aria-sort="descending"] .sort-button::after {
     background: var(--surface);
     border: 1px solid var(--line);
     border-radius: var(--radius);
+}
+
+#stockpile-container:focus,
+#stockpile-source:focus,
+#stockpile-rig:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
 }
 
 /* Generated stockpiles */
@@ -339,14 +349,19 @@ th[aria-sort="descending"] .sort-button::after {
 }
 .generation-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: end; /* inputs line up even when a label wraps */
     gap: 8px 12px;
-    margin-bottom: 8px;
+    margin: 12px 0 8px;
 }
-.generation-grid label {
+@media (max-width: 560px) {
+    .generation-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.form .generation-grid label {
     display: flex;
     flex-direction: column;
     gap: 4px;
+    margin: 0;
 }
 .checkbox {
     display: flex;
