@@ -28,19 +28,20 @@ func (fakeRecipes) Name(id int64) string {
 func TestJobMaterials(t *testing.T) {
 	cases := []struct {
 		base, runs, me int64
-		rig            float64
+		structure, rig float64
 		want           int64
 	}{
-		{100, 10, 10, 0, 900},
-		{100, 10, 0, 0, 1000},
-		{1, 10, 10, 0, 10},       // never less than one per run
-		{3, 1, 10, 0, 3},         // 2.7 rounds up
-		{100, 10, 10, 5.04, 855}, // 854.64 up
-		{1600000, 1, 10, 4.2, 1379520},
+		{100, 10, 10, 0, 0, 900},
+		{100, 10, 0, 0, 0, 1000},
+		{1, 10, 10, 1, 0, 10},             // never less than one per run
+		{3, 1, 10, 0, 0, 3},               // 2.7 rounds up
+		{100, 10, 10, 0, 5.04, 855},       // 854.64 up
+		{100, 10, 10, 1, 5.04, 847},       // 846.09 up
+		{1600000, 1, 10, 1, 4.2, 1365725}, // 1365724.8 up
 	}
 	for _, c := range cases {
-		if got := JobMaterials(c.base, c.runs, c.me, c.rig); got != c.want {
-			t.Errorf("JobMaterials(%d, %d, %d, %v) = %d, want %d", c.base, c.runs, c.me, c.rig, got, c.want)
+		if got := JobMaterials(c.base, c.runs, c.me, c.structure, c.rig); got != c.want {
+			t.Errorf("JobMaterials(%d, %d, %d, %v, %v) = %d, want %d", c.base, c.runs, c.me, c.structure, c.rig, got, c.want)
 		}
 	}
 }
@@ -55,9 +56,9 @@ func TestNeeds(t *testing.T) {
 		{TypeId: 101, Kind: KindBlueprintRuns, Quantity: 2},
 	}
 	got := Needs(items, g, fakeRecipes{})
-	// 100: 10 runs at ME 10 -> 900 Tritanium, 30 Carbide (27 -> never below runs? 27 > 10)
-	// 400: ME 2 -> 98; 500: ME 0 -> 100; blueprint runs: 2 runs -> 180 and 6
-	if got[34] != 900+98+100+180 || got[200] != 27+6 || len(got) != 2 {
+	// with the 1% engineering complex bonus: 100: 10 runs at ME 10 -> 891 Tritanium, 27 Carbide
+	// 400: ME 2 -> 98; 500: ME 0 -> 99; blueprint runs: 2 runs -> 179 and 6
+	if got[34] != 891+98+99+179 || got[200] != 27+6 || len(got) != 2 {
 		t.Errorf("Needs = %v", got)
 	}
 
@@ -104,7 +105,7 @@ func TestGenerate(t *testing.T) {
 	if extra.Generated || extra.Quantity != 5 {
 		t.Errorf("extra = %+v", extra)
 	}
-	if trit.Quantity != 1000 || trit.AutoQuantity != 900 || !trit.Overridden() {
+	if trit.Quantity != 1000 || trit.AutoQuantity != 891 || !trit.Overridden() {
 		t.Errorf("tritanium = %+v", trit)
 	}
 	// tier 2 builds tier 1's items as they are, overrides included: 27

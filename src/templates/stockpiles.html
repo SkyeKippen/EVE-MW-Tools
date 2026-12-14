@@ -48,7 +48,7 @@
                     {{end}}{{end}}
                     {{with .Generation}}
                     {{if .Unavailable}}<p class="notice notice-bad" role="alert">EVE's static data is still loading, so the items generated from {{.SourceName}} can't be worked out yet. Reload in a minute.</p>{{end}}
-                    <p class="muted hint generated-settings">Wants what it takes to build {{.Percent}}% of {{if .SourceName}}<a href="#stockpile-{{.SourceID}}">{{.SourceName}}</a>{{else}}its source stockpile{{end}}'s Wanted amounts, one job per item, assuming ME {{.METech1}} for T1 blueprints, ME {{.METech2}} for T2 and ME {{.MEFaction}} for faction ones, with {{rigLabel .Rig}}. Items nothing can build are left out. Override a generated amount to set it by hand.</p>
+                    <p class="muted hint generated-settings">Wants what it takes to build {{.Percent}}% of {{if .SourceName}}<a href="#stockpile-{{.SourceID}}">{{.SourceName}}</a>{{else}}its source stockpile{{end}}'s Wanted amounts, one job per item, assuming ME {{.METech1}} for T1 blueprints, ME {{.METech2}} for T2 and ME {{.MEFaction}} for faction ones, with {{rigLabel .Rig}} and the 1% engineering complex bonus on manufacturing. Items nothing can build are left out. Override a generated amount to set it by hand.</p>
                     {{end}}
                     <table class="sortable{{if .SystemWide}} system-wide{{end}}">
                         <thead>
@@ -266,7 +266,7 @@
             <select id="stockpile-rig" name="rig">
                 {{range .Rigs}}<option value="{{.Key}}"{{if eq .Key $.Defaults.Rig}} selected{{end}}>{{if eq .Key "none"}}No rigs{{else}}{{rigLabel .Key}}{{end}}</option>{{end}}
             </select>
-            <p class="muted hint">The material bonus of the rigs where the jobs run. Reactions use reaction rigs, which can't be fitted in high-sec. Tech III counts as T2; storyline and other copy-only blueprints count as faction.</p>
+            <p class="muted hint">The material bonus of the rigs where the jobs run. Manufacturing also gets the engineering complex's 1% role bonus. Reactions use reaction rigs, which can't be fitted in high-sec. Tech III counts as T2; storyline and other copy-only blueprints count as faction.</p>
             <label class="checkbox cascade-field">
                 <input type="checkbox" name="cascade" value="1">
                 Cascade Stockpile Needs

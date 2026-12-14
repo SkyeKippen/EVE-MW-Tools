@@ -116,12 +116,17 @@ func (g Generation) ME(r Recipe) int64 {
 	return g.METech1
 }
 
+// EngineeringComplexBonus is the percent less material every engineering
+// complex (Raitaru, Azbel, Sotiyo) takes for manufacturing, its role bonus.
+// Refineries have no such bonus for reactions.
+const EngineeringComplexBonus = 1.0
+
 // JobMaterials is what one job of runs takes of a material needing base
-// units per run, as EVE works it out: base x runs, less ME percent and the
-// rig percent, rounded to 2 places then up, and never less than one per
-// run.
-func JobMaterials(base, runs, me int64, rig float64) int64 {
-	exact := float64(base) * float64(runs) * (1 - float64(me)/100) * (1 - rig/100)
+// units per run, as EVE works it out: base x runs, less ME percent, the
+// structure's role bonus percent and the rig percent, each applied in turn,
+// rounded to 2 places then up, and never less than one per run.
+func JobMaterials(base, runs, me int64, structure, rig float64) int64 {
+	exact := float64(base) * float64(runs) * (1 - float64(me)/100) * (1 - structure/100) * (1 - rig/100)
 	need := int64(math.Ceil(math.Round(exact*100) / 100))
 	return max(need, runs)
 }
@@ -132,7 +137,8 @@ func percentOf(quantity, percent int64) int64 {
 }
 
 // Needs adds up what it takes to build items, each at percent of its
-// Quantity, assuming one job per item. Items are made by whatever makes
+// Quantity, assuming one job per item, manufactured in an engineering
+// complex. Items are made by whatever makes
 // them; blueprint runs take that many runs of the blueprint. Items nothing
 // makes are left out.
 func Needs(items []Item, g Generation, recipes Recipes) map[int64]int64 {
@@ -158,13 +164,13 @@ func Needs(items []Item, g Generation, recipes Recipes) map[int64]int64 {
 		if !ok || runs <= 0 {
 			continue
 		}
-		bonus := rig.Manufacturing
+		structure, bonus := EngineeringComplexBonus, rig.Manufacturing
 		if recipe.Reaction {
-			bonus = rig.Reaction
+			structure, bonus = 0, rig.Reaction
 		}
 		me := g.ME(recipe)
 		for material, base := range recipe.Materials {
-			needs[material] = min(needs[material]+JobMaterials(base, runs, me, bonus), MaxQuantity)
+			needs[material] = min(needs[material]+JobMaterials(base, runs, me, structure, bonus), MaxQuantity)
 		}
 	}
 	return needs
