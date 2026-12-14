@@ -78,12 +78,20 @@
 
         // Both header rows stay pinned while scrolling: the filter row sits
         // just under the heading row.
+        // The exact height, not offsetHeight: that one is rounded to whole
+        // pixels and can leave a sliver of the rows showing between the two.
+        // Pinned again whenever the heading row changes height, such as when
+        // its wrapped headings reflow or the font finishes loading.
         function pin() {
-            const top = headRow.offsetHeight + "px";
+            const top = headRow.getBoundingClientRect().height + "px";
             Array.from(filterRow.cells).forEach(function (cell) { cell.style.top = top; });
         }
         pin();
-        window.addEventListener("resize", pin);
+        if (window.ResizeObserver) {
+            new ResizeObserver(pin).observe(headRow);
+        } else {
+            window.addEventListener("resize", pin);
+        }
 
         // A .table-wrap-sticky box scrolls inside itself (see style.css).
         // Make it end at the bottom of the window, so the whole table, its

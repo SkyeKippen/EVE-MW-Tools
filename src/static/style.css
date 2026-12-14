@@ -283,6 +283,14 @@ header.banner nav a.active {
     max-height: calc(100vh - 32px);
 }
 
+/* Collapsed borders belong to the table, not the cells, so they scroll away
+   with the rows and leave see-through gaps under the pinned headings and
+   filters. Separate borders are drawn by each cell and stay pinned with it. */
+.table-wrap.table-wrap-sticky table {
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
 table {
     width: 100%;
     border-collapse: collapse;
