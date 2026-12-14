@@ -11,6 +11,13 @@
 --                    personal hangar); NULL counts the whole place.
 --                    container_owner_id is the character or corporation
 --                    that owns it, container_label its name when picked
+--   source_stockpile_id  makes a generated stockpile: its items are worked
+--                    out by the app from what it takes to build that
+--                    stockpile's items at source_percent of their amounts,
+--                    assuming me_tech1/me_tech2/me_faction material
+--                    efficiency and the rig choice (none, t1_hs, t2_ns, ...).
+--                    Its own stockpile_items override or add to them.
+--                    Deleting the source makes it a plain stockpile.
 --   kind   item (quantity is units) or blueprint_runs (quantity is runs)
 -- Run after generate_users_tables.sql and generate_places_table.sql.
 -- Safe to run more than once.
@@ -47,6 +54,19 @@ alter table stockpiles add constraint stockpiles_container check (
         (container_kind = 'can' and container_item_id is not null and container_division is null)
         or (container_kind = 'division' and container_division between 1 and 7 and container_item_id is null)
         or (container_kind = 'hangar' and container_item_id is null and container_division is null))));
+-- added for generated stockpiles
+alter table stockpiles add column if not exists source_stockpile_id bigint
+    references stockpiles (stockpile_id) on delete set null;
+alter table stockpiles add column if not exists source_percent int not null default 100;
+alter table stockpiles add column if not exists me_tech1 int not null default 10;
+alter table stockpiles add column if not exists me_tech2 int not null default 2;
+alter table stockpiles add column if not exists me_faction int not null default 0;
+alter table stockpiles add column if not exists rig text not null default 'none';
+alter table stockpiles drop constraint if exists stockpiles_generation;
+alter table stockpiles add constraint stockpiles_generation check (
+    source_stockpile_id is distinct from stockpile_id
+    and source_percent between 1 and 1000
+    and me_tech1 between 0 and 10 and me_tech2 between 0 and 10 and me_faction between 0 and 10);
 
 create table if not exists stockpile_items (
     stockpile_item_id bigserial primary key,

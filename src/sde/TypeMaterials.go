@@ -49,12 +49,14 @@ type Material struct {
 }
 
 // Blueprint is what one run of a blueprint makes: product type ID to
-// quantity, for manufacturing and for reactions. ReactionInputs is what one
-// run of a reaction takes, type ID to quantity.
+// quantity, for manufacturing and for reactions. ReactionInputs and
+// ManufacturingInputs are what one run takes, type ID to quantity, before
+// any material efficiency or structure bonus.
 type Blueprint struct {
-	Manufacturing  map[int64]int64
-	Reaction       map[int64]int64
-	ReactionInputs map[int64]int64
+	Manufacturing       map[int64]int64
+	Reaction            map[int64]int64
+	ReactionInputs      map[int64]int64
+	ManufacturingInputs map[int64]int64
 }
 
 // Group is an item group, e.g. Fuel Block, and the category it's in, e.g.
@@ -78,6 +80,8 @@ type sdeData struct {
 	blueprints map[int64]Blueprint
 	groups     map[int64]Group
 	categories map[int64]string
+	metaGroups map[int64]int64 // type ID to meta group, e.g. 2 for Tech II; absent for none
+	makers     map[int64]int64 // product type ID to the blueprint that makes it
 }
 
 var (
@@ -238,12 +242,16 @@ func load(ctx context.Context) error {
 	data.typeIDs = make(map[string]int64, len(types))
 	data.onMarket = make(map[int64]bool, len(types))
 	data.items = make(map[int64]*Item, len(types))
+	data.metaGroups = map[int64]int64{}
 	for typeID, info := range types {
 		if info.Volume != nil {
 			data.volumes[typeID] = *info.Volume
 		}
 		data.typeGroups[typeID] = info.GroupID
 		data.portions[typeID] = info.PortionSize
+		if info.MetaGroupID != 0 {
+			data.metaGroups[typeID] = info.MetaGroupID
+		}
 		if info.Published && info.MarketGroupID != 0 {
 			data.onMarket[typeID] = true
 		}
@@ -264,6 +272,7 @@ func load(ctx context.Context) error {
 		return err
 	}
 	data.indexItems(types)
+	data.makers = Makers(data.blueprints, func(blueprintID int64) bool { return types[blueprintID].Published })
 	log.Printf("sde: loaded %d types, refine materials for %d and %d blueprints",
 		len(types), len(data.materials), len(data.blueprints))
 	setLoaded(data, nil)
@@ -339,6 +348,7 @@ type TypeInfo struct {
 	// MarketGroupID is 0 for types that can't be traded on the market
 	MarketGroupID int64
 	BasePrice     float64 // what NPCs sell it for, where they do; 0 when the SDE gives none
+	MetaGroupID   int64   // e.g. 1 Tech I, 2 Tech II, 4 Faction; 0 when the SDE gives none
 }
 
 // ParseTypes reads each type's name, volume, group and portion size from
@@ -353,6 +363,7 @@ func ParseTypes(r io.Reader) (map[int64]TypeInfo, error) {
 			BasePrice     float64           `json:"basePrice"`
 			GroupID       int64             `json:"groupID"`
 			MarketGroupID int64             `json:"marketGroupID"`
+			MetaGroupID   int64             `json:"metaGroupID"`
 			Name          map[string]string `json:"name"`
 			PortionSize   int64             `json:"portionSize"`
 			Published     bool              `json:"published"`
@@ -363,7 +374,7 @@ func ParseTypes(r io.Reader) (map[int64]TypeInfo, error) {
 		}
 		loaded[entry.Key] = TypeInfo{Name: entry.Name["en"], Volume: entry.Volume, GroupID: entry.GroupID,
 			PortionSize: entry.PortionSize, Published: entry.Published, MarketGroupID: entry.MarketGroupID,
-			BasePrice: entry.BasePrice}
+			BasePrice: entry.BasePrice, MetaGroupID: entry.MetaGroupID}
 		return nil
 	})
 	if err == nil && len(loaded) == 0 {
@@ -480,6 +491,9 @@ func ParseBlueprints(r io.Reader) (map[int64]Blueprint, error) {
 		blueprint := Blueprint{Manufacturing: products(entry.Activities.Manufacturing), Reaction: products(entry.Activities.Reaction)}
 		if blueprint.Reaction != nil {
 			blueprint.ReactionInputs = toMap(entry.Activities.Reaction.Materials)
+		}
+		if blueprint.Manufacturing != nil {
+			blueprint.ManufacturingInputs = toMap(entry.Activities.Manufacturing.Materials)
 		}
 		if blueprint.Manufacturing != nil || blueprint.Reaction != nil {
 			loaded[entry.Key] = blueprint

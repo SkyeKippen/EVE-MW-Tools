@@ -115,6 +115,60 @@
         });
     });
 
+    // Generate From: the settings show once a stockpile is picked.
+    const sourceSelect = document.getElementById("stockpile-source");
+    const generationFields = document.querySelector(".generation-fields");
+    function updateGeneration() {
+        generationFields.hidden = !sourceSelect.value;
+        generationFields.disabled = !sourceSelect.value;
+    }
+    sourceSelect.addEventListener("change", updateGeneration);
+
+    // The New Stockpile dialog doubles as Edit Stockpile when opened by a
+    // button with data-edit, filled in from the button's data.
+    function setUpStockpileDialog(form, button) {
+        const editing = button.hasAttribute("data-edit");
+        const d = button.dataset;
+        const editId = document.getElementById("stockpile-edit-id");
+        form.action = editing ? form.dataset.editAction : form.dataset.createAction;
+        document.getElementById("new-stockpile-title").textContent = editing ? "Edit Stockpile" : "New Stockpile";
+        document.getElementById("new-stockpile-submit").textContent = editing ? "Save" : "Create Stockpile";
+        editId.disabled = !editing;
+        editId.value = editing ? d.stockpileId : "";
+        Array.from(sourceSelect.options).forEach(function (option) {
+            option.disabled = editing && option.value === d.stockpileId;
+        });
+        document.querySelectorAll(".cascade-field").forEach(function (field) {
+            field.hidden = editing;
+            field.querySelectorAll("input").forEach(function (input) { input.disabled = editing; });
+        });
+        if (editing) {
+            document.getElementById("stockpile-name").value = d.name;
+            document.getElementById(d.scope === "system" ? "scope-system" : "scope-place").checked = true;
+            if (d.scope === "system") {
+                document.getElementById("stockpile-system").value = d.systemName;
+                document.getElementById("stockpile-system-id").value = d.systemId;
+            } else {
+                document.getElementById("stockpile-structure").value = d.placeName;
+                placeIdInput.value = d.placeId;
+                containerSelect.replaceChildren(new Option("Whole station or structure", ""));
+                if (d.container) containerSelect.appendChild(new Option(d.containerLabel, d.container));
+                containerSelect.value = d.container || "";
+                loadContainers(containerSelect, d.placeId);
+            }
+            sourceSelect.value = d.sourceId || "";
+            if (d.sourceId) {
+                document.getElementById("stockpile-percent").value = d.percent;
+                document.getElementById("stockpile-me-tech1").value = d.meTech1;
+                document.getElementById("stockpile-me-tech2").value = d.meTech2;
+                document.getElementById("stockpile-me-faction").value = d.meFaction;
+                document.getElementById("stockpile-rig").value = d.rig;
+            }
+        }
+        updateScope();
+        updateGeneration();
+    }
+
     document.querySelectorAll("[data-open-dialog]").forEach(function (button) {
         button.addEventListener("click", function () {
             const dialog = document.getElementById(button.dataset.openDialog);
@@ -127,9 +181,16 @@
                 addItemTarget.textContent = button.dataset.stockpileName;
                 addItemStockpileId.value = button.dataset.stockpileId;
                 updateKind();
+                if (button.dataset.typeId) {
+                    // Override: set a generated item's amount by hand
+                    typeInput.value = button.dataset.typeName;
+                    document.getElementById("add-item-type-id").value = button.dataset.typeId;
+                    quantityInput.value = button.dataset.quantity;
+                }
             }
-            if (dialog.id === "new-stockpile") updateScope();
+            if (dialog.id === "new-stockpile") setUpStockpileDialog(form, button);
             dialog.showModal();
+            if (button.dataset.typeId) quantityInput.select();
         });
     });
 

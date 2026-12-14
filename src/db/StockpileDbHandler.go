@@ -22,7 +22,8 @@ func ListStockpiles(ctx context.Context, userID int64) ([]stockpile.Stockpile, e
 	rows, err := conn.Query(ctx,
 		`SELECT stockpile_id, name, created_by_name, coalesce(place_id, 0), coalesce(solar_system_id, 0),
 			coalesce(container_kind, ''), coalesce(container_owner_id, 0), coalesce(container_item_id, 0),
-			coalesce(container_division, 0), container_label
+			coalesce(container_division, 0), container_label,
+			coalesce(source_stockpile_id, 0), source_percent, me_tech1, me_tech2, me_faction, rig
 		FROM lifetime_indy.stockpiles
 		WHERE user_id = $1`, userID)
 	if err != nil {
@@ -32,10 +33,15 @@ func ListStockpiles(ctx context.Context, userID int64) ([]stockpile.Stockpile, e
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (stockpile.Stockpile, error) {
 		var s stockpile.Stockpile
 		var c stockpile.Container
+		var g stockpile.Generation
 		err := row.Scan(&s.StockpileId, &s.Name, &s.CreatedByName, &s.Place.LocationID, &s.System.ID,
-			&c.Kind, &c.OwnerID, &c.ItemID, &c.Division, &c.Label)
+			&c.Kind, &c.OwnerID, &c.ItemID, &c.Division, &c.Label,
+			&g.SourceID, &g.Percent, &g.METech1, &g.METech2, &g.MEFaction, &g.Rig)
 		if c.Kind != "" {
 			s.Container = &c
+		}
+		if g.SourceID != 0 {
+			s.Generation = &g
 		}
 		s.SystemWide = s.System.ID != 0
 		if s.SystemWide {
@@ -202,6 +208,88 @@ func MergeStockpile(ctx context.Context, userID, fromID, intoID int64) error {
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// SetStockpileGeneration makes one of the user's stockpiles generate its
+// items from another of theirs, with g's settings, or with g nil stops it
+// generating, keeping only its saved items. It's stockpile.ErrNotFound when
+// either stockpile isn't the user's. It doesn't check for loops.
+func SetStockpileGeneration(ctx context.Context, userID, stockpileID int64, g *stockpile.Generation) error {
+	conn, err := connectDB()
+	if err != nil {
+		return err
+	}
+	if g == nil {
+		_, err = conn.Exec(ctx,
+			`UPDATE lifetime_indy.stockpiles SET source_stockpile_id = NULL WHERE stockpile_id = $1 AND user_id = $2`,
+			stockpileID, userID)
+		return err
+	}
+	tag, err := conn.Exec(ctx,
+		`UPDATE lifetime_indy.stockpiles s SET source_stockpile_id = src.stockpile_id, source_percent = $4,
+			me_tech1 = $5, me_tech2 = $6, me_faction = $7, rig = $8
+		FROM lifetime_indy.stockpiles src
+		WHERE s.stockpile_id = $1 AND s.user_id = $2 AND src.stockpile_id = $3 AND src.user_id = $2
+			AND src.stockpile_id <> s.stockpile_id`,
+		stockpileID, userID, g.SourceID, g.Percent, g.METech1, g.METech2, g.MEFaction, g.Rig)
+	if err == nil && tag.RowsAffected() == 0 {
+		return stockpile.ErrNotFound
+	}
+	return err
+}
+
+// RenameStockpile changes the name of one of the user's stockpiles.
+func RenameStockpile(ctx context.Context, userID, stockpileID int64, name string) error {
+	conn, err := connectDB()
+	if err != nil {
+		return err
+	}
+	_, err = conn.Exec(ctx,
+		`UPDATE lifetime_indy.stockpiles SET name = $3 WHERE stockpile_id = $1 AND user_id = $2`,
+		stockpileID, userID, name)
+	return err
+}
+
+// MoveStockpile moves one of the user's stockpiles to a saved place,
+// counting only the container there unless it's nil. It's
+// stockpile.ErrNotFound when the place isn't saved.
+func MoveStockpile(ctx context.Context, userID, stockpileID, placeID int64, c *stockpile.Container) error {
+	conn, err := connectDB()
+	if err != nil {
+		return err
+	}
+	kind, owner, item, division, label := containerColumns(c)
+	_, err = conn.Exec(ctx,
+		`UPDATE lifetime_indy.stockpiles SET place_id = $3, solar_system_id = NULL,
+			container_kind = $4, container_owner_id = $5, container_item_id = $6, container_division = $7,
+			container_label = $8
+		WHERE stockpile_id = $1 AND user_id = $2`,
+		stockpileID, userID, placeID, kind, owner, item, division, label)
+	if isForeignKeyViolation(err) {
+		return stockpile.ErrNotFound
+	}
+	return err
+}
+
+// MoveStockpileToSystem makes one of the user's stockpiles count a whole
+// solar system. It's stockpile.ErrNotFound when no saved place is in the
+// system.
+func MoveStockpileToSystem(ctx context.Context, userID, stockpileID, systemID int64) error {
+	conn, err := connectDB()
+	if err != nil {
+		return err
+	}
+	tag, err := conn.Exec(ctx,
+		`UPDATE lifetime_indy.stockpiles SET solar_system_id = $3, place_id = NULL,
+			container_kind = NULL, container_owner_id = NULL, container_item_id = NULL, container_division = NULL,
+			container_label = ''
+		WHERE stockpile_id = $1 AND user_id = $2
+			AND EXISTS (SELECT 1 FROM lifetime_indy.places WHERE solar_system_id = $3)`,
+		stockpileID, userID, systemID)
+	if err == nil && tag.RowsAffected() == 0 {
+		return stockpile.ErrNotFound
+	}
+	return err
 }
 
 // DeleteStockpile deletes one of the user's stockpiles and its items.

@@ -96,6 +96,7 @@ var tmpl = template.Must(
 		"m3":       isk,
 		"percent":  percent,
 		"price":    price,
+		"rigLabel": rigLabel,
 		"static":   static,
 	}).ParseGlob("src/templates/*.html"),
 )
@@ -154,6 +155,7 @@ func main() {
 	http.HandleFunc("/blueprints", auth.RequireAuth(renderBlueprints))
 	http.HandleFunc("/stockpiles", auth.RequireAuth(renderStockpiles))
 	http.HandleFunc("/stockpiles/create", auth.RequireAuth(handleCreateStockpile))
+	http.HandleFunc("/stockpiles/update", auth.RequireAuth(handleUpdateStockpile))
 	http.HandleFunc("/stockpiles/delete", auth.RequireAuth(handleDeleteStockpile))
 	http.HandleFunc("/stockpiles/system-wide", auth.RequireAuth(handleMakeSystemWide))
 	http.HandleFunc("/stockpiles/merge", auth.RequireAuth(handleMergeStockpile))

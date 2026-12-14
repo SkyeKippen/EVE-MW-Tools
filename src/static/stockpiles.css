@@ -320,3 +320,46 @@ th[aria-sort="descending"] .sort-button::after {
     border: 1px solid var(--line);
     border-radius: var(--radius);
 }
+
+/* Generated stockpiles */
+.generated-line {
+    display: block;
+    font-size: 12px;
+    font-weight: normal;
+    color: var(--muted);
+}
+.badge-generated { color: var(--good); }
+.badge-override { color: var(--pending); }
+.generated-settings a { white-space: nowrap; }
+.generation-fields {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+}
+.generation-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 8px 12px;
+    margin-bottom: 8px;
+}
+.generation-grid label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.checkbox {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+}
+.checkbox input { width: auto; margin: 0; }
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}

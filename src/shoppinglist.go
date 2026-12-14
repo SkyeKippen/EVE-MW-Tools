@@ -24,7 +24,7 @@ const maxShoppingListLength = 200_000
 func renderShoppingList(w http.ResponseWriter, r *http.Request) {
 	sess, _ := auth.CurrentSession(r)
 
-	list, err := db.ListStockpiles(r.Context(), sess.UserID)
+	list, err := listStockpiles(r.Context(), sess.UserID)
 	if err != nil {
 		log.Printf("renderShoppingList: %v", err)
 		http.Error(w, "could not load stockpiles", http.StatusInternalServerError)
@@ -124,7 +124,7 @@ func handleShoppingMissing(w http.ResponseWriter, r *http.Request) {
 	}
 	lines := []shopping.Line{}
 	if len(selected) > 0 {
-		list, err := db.ListStockpiles(r.Context(), sess.UserID)
+		list, err := listStockpiles(r.Context(), sess.UserID)
 		var counts stockpileCountsResponse
 		if err == nil {
 			counts, err = loadStockpileCounts(r.Context(), sess.UserID)

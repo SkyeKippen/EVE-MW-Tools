@@ -57,7 +57,7 @@ func userOwners(ctx context.Context, userID int64) ([]int64, error) {
 func renderStockpiles(w http.ResponseWriter, r *http.Request) {
 	sess, _ := auth.CurrentSession(r)
 
-	list, err := db.ListStockpiles(r.Context(), sess.UserID)
+	list, err := listStockpiles(r.Context(), sess.UserID)
 	if err != nil {
 		log.Printf("renderStockpiles: %v", err)
 		http.Error(w, "could not load stockpiles", http.StatusInternalServerError)
@@ -85,6 +85,9 @@ func renderStockpiles(w http.ResponseWriter, r *http.Request) {
 		Stockpiles    []stockpile.Stockpile
 		Open          int64                           // the stockpile to show expanded
 		MergeTargets  map[int64][]stockpile.Stockpile // other stockpiles in each one's system
+		Generators    map[int64][]stockpile.Stockpile // stockpiles generated from each one
+		Rigs          []stockpile.Rig
+		Defaults      stockpile.Generation
 		Message       string
 		Error         string
 		KindItem      string
@@ -94,6 +97,9 @@ func renderStockpiles(w http.ResponseWriter, r *http.Request) {
 		Stockpiles:    list,
 		Open:          open,
 		MergeTargets:  stockpile.MergeTargets(list),
+		Generators:    stockpile.Generators(list),
+		Rigs:          stockpile.Rigs,
+		Defaults:      stockpile.DefaultGeneration(),
 		Message:       r.URL.Query().Get("message"),
 		Error:         r.URL.Query().Get("error"),
 		KindItem:      stockpile.KindItem,
@@ -154,13 +160,19 @@ func handleCreateStockpile(w http.ResponseWriter, r *http.Request) {
 		backToStockpiles(w, r, 0, "", "Pick a station or structure from the suggestions.")
 		return
 	}
+	g, err := generationFromForm(r)
+	var bad errBadGeneration
+	if errors.As(err, &bad) {
+		backToStockpiles(w, r, 0, "", bad.Error())
+		return
+	}
+	cascade := g != nil && r.FormValue("cascade") != ""
 
 	var id int64
-	var err error
+	var container *stockpile.Container
 	if systemWide {
 		id, err = db.CreateSystemStockpile(r.Context(), sess.UserID, name, systemID, sess.CharacterID, sess.CharacterName)
 	} else {
-		var container *stockpile.Container
 		container, err = pickedContainer(r.Context(), sess.UserID, placeID, r.FormValue("container"))
 		if errors.Is(err, errNoSuchContainer) {
 			backToStockpiles(w, r, 0, "", "That container isn't at the station or structure any more. Pick another one.")
@@ -179,7 +191,34 @@ func handleCreateStockpile(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "could not create the stockpile", http.StatusInternalServerError)
 		return
 	}
-	backToStockpiles(w, r, id, "Created "+name+".", "")
+	if g == nil {
+		backToStockpiles(w, r, id, "Created "+name+".", "")
+		return
+	}
+	if err := db.SetStockpileGeneration(r.Context(), sess.UserID, id, g); err != nil {
+		if errors.Is(err, stockpile.ErrNotFound) {
+			backToStockpiles(w, r, id, "", "Created "+name+", but the stockpile to generate it from no longer exists, so it's a plain stockpile.")
+			return
+		}
+		log.Printf("handleCreateStockpile: generation: %v", err)
+		http.Error(w, "could not set up the generated stockpile", http.StatusInternalServerError)
+		return
+	}
+	if !cascade {
+		backToStockpiles(w, r, id, "Created "+name+".", "")
+		return
+	}
+	made, err := createCascade(r.Context(), sess.UserID, sess, id, name, *g, placeID, systemID, container)
+	if err != nil {
+		log.Printf("handleCreateStockpile: cascade: %v", err)
+		backToStockpiles(w, r, id, "", fmt.Sprintf("Created %d stockpiles from %s, then something went wrong making the next one. Try Cascade again from the last one.", made, name))
+		return
+	}
+	if made == 1 {
+		backToStockpiles(w, r, id, "Created "+name+". Nothing in it can be built further, so no more tiers were needed.", "")
+		return
+	}
+	backToStockpiles(w, r, id, fmt.Sprintf("Created %s and %d more tiers, down to raw materials.", name, made-1), "")
 }
 
 // handleMakeSystemWide turns a stockpile at a station or structure into one
@@ -341,7 +380,7 @@ type stockpileCountsResponse struct {
 
 func loadStockpileCounts(ctx context.Context, userID int64) (stockpileCountsResponse, error) {
 	var res stockpileCountsResponse
-	list, err := db.ListStockpiles(ctx, userID)
+	list, err := listStockpiles(ctx, userID)
 	if err != nil {
 		return res, fmt.Errorf("stockpiles: %w", err)
 	}

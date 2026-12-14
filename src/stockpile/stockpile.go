@@ -32,7 +32,8 @@ type Stockpile struct {
 	SystemWide    bool
 	Container     *Container // nil to count the whole place
 	CreatedByName string
-	Items         []Item // sorted by name
+	Items         []Item      // sorted by name
+	Generation    *Generation // nil unless its items are generated from another stockpile
 }
 
 // Where names the stockpile's place, or its system when it's system-wide.
@@ -63,6 +64,16 @@ type Item struct {
 	Name            string
 	Kind            string // KindItem or KindBlueprintRuns
 	Quantity        int64
+	// Generated items of a generated stockpile come from its source.
+	// AutoQuantity is the generated amount; Quantity differs when a saved
+	// item (StockpileItemId not 0) overrides it.
+	Generated    bool
+	AutoQuantity int64
+}
+
+// Overridden reports whether a generated item's amount was set by hand.
+func (i Item) Overridden() bool {
+	return i.Generated && i.StockpileItemId != 0
 }
 
 // MergeTargets lists, for each stockpile, the user's other stockpiles in the

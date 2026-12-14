@@ -57,3 +57,46 @@ func TestParseBlueprints(t *testing.T) {
 		t.Errorf("got %v", got)
 	}
 }
+
+func TestParseBlueprintsManufacturingInputs(t *testing.T) {
+	got, err := ParseBlueprints(strings.NewReader(
+		`{"_key":1201,"activities":{"manufacturing":{"materials":[{"quantity":10,"typeID":34},{"quantity":3,"typeID":35}],"products":[{"quantity":1,"typeID":1200}]}}}` + "\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[1201].ManufacturingInputs[34] != 10 || got[1201].ManufacturingInputs[35] != 3 {
+		t.Errorf("got %v", got)
+	}
+}
+
+func TestParseTypesMetaGroup(t *testing.T) {
+	got, err := ParseTypes(strings.NewReader(`{"_key":12034,"groupID":25,"metaGroupID":2,"name":{"en":"Hound"}}` + "\n"))
+	if err != nil || got[12034].MetaGroupID != 2 {
+		t.Errorf("got %v, %v", got, err)
+	}
+}
+
+func TestMakersAndRecipes(t *testing.T) {
+	blueprints := map[int64]Blueprint{
+		10: {Manufacturing: map[int64]int64{1: 1}, ManufacturingInputs: map[int64]int64{34: 100}},
+		5:  {Manufacturing: map[int64]int64{1: 1}, ManufacturingInputs: map[int64]int64{34: 999}}, // unpublished
+		20: {Reaction: map[int64]int64{2: 200}, ReactionInputs: map[int64]int64{3: 100, 4: 5}},
+		21: {Reaction: map[int64]int64{1: 1}, ReactionInputs: map[int64]int64{3: 1}}, // reaction loses to manufacturing
+	}
+	makers := Makers(blueprints, func(id int64) bool { return id != 5 })
+	if makers[1] != 10 || makers[2] != 20 {
+		t.Fatalf("makers = %v", makers)
+	}
+	data := sdeData{blueprints: blueprints, makers: makers, metaGroups: map[int64]int64{1: 2}}
+	r, ok := data.recipeOf(makers[1])
+	if !ok || r.Reaction || r.Units != 1 || r.Materials[34] != 100 || r.MetaGroupID != 2 || r.Product != 1 {
+		t.Errorf("recipe 1 = %+v", r)
+	}
+	r, ok = data.recipeOf(makers[2])
+	if !ok || !r.Reaction || r.Units != 200 || r.Materials[4] != 5 {
+		t.Errorf("recipe 2 = %+v", r)
+	}
+	if _, ok := data.recipeOf(99); ok {
+		t.Error("recipe of unknown blueprint")
+	}
+}
