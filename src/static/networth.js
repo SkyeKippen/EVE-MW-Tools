@@ -73,7 +73,7 @@
         type: "line",
         data: {
             datasets: [
-                line("Net worth", "netWorth", token("--accent"), 3),
+                line("Net worth", "netWorth", token("--brand"), 3),
                 line("Liquid", "liquid", token("--good"), 2),
                 line("Assets", "assets", token("--pending"), 2),
                 line("PLEX", "plex", token("--plex"), 2),

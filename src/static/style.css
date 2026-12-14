@@ -1,22 +1,28 @@
-/* Industry Ledger theme. Colors live in the tokens below; dark mode swaps them. */
+/* Meadow-Works corporation theme: navy #0d2026, red-orange #BF4000 and brass #C9973F.
+   Colors live in the tokens below; dark mode swaps them. Roles:
+   --brand (red-orange) is for actions: primary buttons, the active nav tab, the banner's
+   bottom line, card tops and figures to notice. --accent (brass) is for links, focus rings,
+   info badges and chart lines. --ink (navy, brass in dark mode) is for headings and rules. */
 :root {
-    --ink: #0d2026;          /* signature accent: banner, headings, table header rule */
-    --ink-soft: #e6eef0;     /* tint of --ink for hovers and badges */
-    --bg: #f6f7f9;
+    --ink: #0d2026;          /* headings, table header rule */
+    --ink-soft: #f3ecdc;     /* brass tint for hovers and badges */
+    --brand: #bf4000;        /* corporation red-orange: actions */
+    --brand-hover: #9e3500;
+    --bg: #f5f4f1;
     --surface: #ffffff;
-    --stripe: #f9fafb;
-    --line: #e3e6eb;
-    --text: #1c2028;
-    --muted: #6b7280;
-    --accent: #2563eb;
-    --accent-hover: #1d4ed8;
+    --stripe: #faf8f4;
+    --line: #e6e1d6;
+    --text: #14232a;
+    --muted: #5e6569;
+    --accent: #8a6416;       /* brass, darkened so text on white passes contrast */
+    --accent-hover: #6f500f;
     --good: #15803d;
     --good-hover: #166534;
     --pending: #a16207;
     --claimed: #c2410c;
     --plex: #7c3aed;
     --industry: #0e7490;
-    --highlight: #c2410c;    /* orange for a figure to notice; the dark theme's line orange */
+    --highlight: #bf4000;    /* red-orange for a figure to notice */
     --switch-off: #4b5563;
     --bad: #b91c1c;
     --bad-soft: #fef2f2;
@@ -28,23 +34,25 @@
 
 @media (prefers-color-scheme: dark) {
     :root {
-        --ink: #aa00ff;
-        --ink-soft: #aa00ff;
-        --bg: #000000;
+        --ink: #d9aa55;
+        --ink-soft: #183139;
+        --brand: #bf4000;
+        --brand-hover: #d9541a;
+        --bg: #061216;
         --surface: #0d2026;
-        --stripe: #0d2026;
-        --line: #e18000;
-        --text: #e6e8ec;
-        --muted: #9aa1ac;
-        --accent: #60a5fa;
-        --accent-hover: #93c5fd;
+        --stripe: #10272e;
+        --line: #1f3d45;
+        --text: #e3ecee;
+        --muted: #8fa6ad;
+        --accent: #d9aa55;
+        --accent-hover: #e6c27f;
         --good: #4ade80;
         --good-hover: #86efac;
         --pending: #facc15;
         --claimed: #fb923c;
         --plex: #c084fc;
         --industry: #22d3ee;
-        --highlight: #e18000;
+        --highlight: #ee7440;    /* lighter red-orange, readable on navy */
         --switch-off: #374151;
         --bad: #f87171;
         --bad-soft: #2a1515;
@@ -111,13 +119,18 @@ p { margin: 0 0 12px; }
 
 .muted { color: var(--muted); }
 
+/* Links in page text are brass. :where() gives these rules no weight, so link buttons,
+   the banner and sort headings keep their own colors, on hover too. */
+:where(a) { color: var(--accent); }
+:where(a:hover) { color: var(--accent-hover); }
+
 .pilot { color: var(--text); font-weight: 600; }
 
 /* Banner: always the dark #0d2026 bar, in both light and dark mode. */
 header.banner {
     background: #0d2026;
     color: var(--banner-text);
-    border-bottom: 3px solid #1f4650;
+    border-bottom: 3px solid var(--brand);
 }
 
 /* Banner and page span the full browser width, with a 2.5% margin each side. */
@@ -173,6 +186,7 @@ header.banner nav a:hover {
 header.banner nav a.active {
     color: #ffffff;
     background: rgba(255, 255, 255, 0.12);
+    box-shadow: inset 0 -2px 0 var(--brand);
 }
 
 /* Page layout */
@@ -245,7 +259,7 @@ header.banner nav a.active {
 .card {
     background: var(--surface);
     border: 1px solid var(--line);
-    border-top: 3px solid var(--ink);
+    border-top: 3px solid var(--brand);
     border-radius: var(--radius);
     padding: 20px;
 }
@@ -472,11 +486,11 @@ td.empty {
 }
 
 .btn-primary {
-    background: var(--accent);
+    background: var(--brand);
     color: #ffffff;
 }
 
-.btn-primary:hover { background: var(--accent-hover); }
+.btn-primary:hover { background: var(--brand-hover); }
 
 .btn-secondary {
     background: var(--surface);
@@ -518,7 +532,8 @@ td.empty {
 }
 
 @media (prefers-color-scheme: dark) {
-    .btn-primary, .btn-good, .btn-danger { color: #0b1417; }
+    /* White stays on the red-orange primary button, where dark text would be too faint. */
+    .btn-good, .btn-danger { color: #0b1417; }
 }
 
 /* Forms */
@@ -675,7 +690,7 @@ code {
     color: var(--text);
     background: var(--surface);
     border: 1px solid var(--line);
-    border-top: 3px solid var(--ink);
+    border-top: 3px solid var(--brand);
     border-radius: var(--radius);
 }
 
