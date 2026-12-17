@@ -4,6 +4,7 @@ import (
 	"MeadowWorksTools/src/auth"
 	"MeadowWorksTools/src/db"
 	"MeadowWorksTools/src/places"
+	"MeadowWorksTools/src/prices"
 	"MeadowWorksTools/src/refresh"
 	"MeadowWorksTools/src/sde"
 	"MeadowWorksTools/src/stockpile"
@@ -373,9 +374,13 @@ type stockpileCountsResponse struct {
 	CorpBlueprints      bool                              `json:"corpBlueprints"`
 	Prices              map[int64]float64                 `json:"prices"` // Jita sell price of items, by type ID
 	// InProduction is how many of each item type the running manufacturing
-	// and reaction jobs of the user's characters will make, by type ID, nil
+	// and reaction jobs of the user's characters will make, by type ID, with
+	// unrefined reaction products counted as what they reprocess into; nil
 	// when that couldn't be worked out (e.g. the SDE is still loading).
 	InProduction map[int64]int64 `json:"inProduction"`
+	// ProductionSources says which jobs each InProduction total comes
+	// from, most jobs first, by type ID.
+	ProductionSources map[int64][]stockpile.ProductionSource `json:"productionSources"`
 }
 
 func loadStockpileCounts(ctx context.Context, userID int64) (stockpileCountsResponse, error) {
@@ -425,10 +430,11 @@ func loadStockpileCounts(ctx context.Context, userID int64) (stockpileCountsResp
 	if err != nil {
 		return res, fmt.Errorf("containers: %w", err)
 	}
-	if res.InProduction, err = loadInProduction(ctx, userID); err != nil {
+	if production, err := loadInProduction(ctx, userID); err != nil {
 		// the rest of the page still works without it
 		log.Printf("loadStockpileCounts: user %d: in production: %v", userID, err)
-		res.InProduction = nil
+	} else {
+		res.InProduction, res.ProductionSources = production.Units, production.Sources
 	}
 	counts := stockpile.Count(list, inSystem, stock, runs, inContainer)
 	res.Counts, res.Runs, res.Places = counts.Units, counts.Runs, counts.Places
@@ -441,27 +447,37 @@ func loadStockpileCounts(ctx context.Context, userID int64) (stockpileCountsResp
 // loadInProduction adds up, by product type, what the running, paused and
 // ready-to-deliver manufacturing and reaction jobs installed by the user's
 // characters will make, from their own and their corporations' saved job
-// lists. Corpmates' jobs never count. It reads only the DB and the SDE.
-func loadInProduction(ctx context.Context, userID int64) (map[int64]int64, error) {
+// lists, and which jobs it comes from. Corpmates' jobs never count. An
+// unrefined reaction product counts as what it reprocesses into, not as
+// itself. It reads only the DB and the SDE.
+func loadInProduction(ctx context.Context, userID int64) (stockpile.Production, error) {
 	linked, err := db.ListUserCharacters(ctx, userID)
 	if err != nil {
-		return nil, fmt.Errorf("characters: %w", err)
+		return stockpile.Production{}, fmt.Errorf("characters: %w", err)
 	}
 	characterIDs := make([]int64, 0, len(linked))
 	for _, character := range linked {
 		characterIDs = append(characterIDs, character.CharacterID)
 	}
-	byInstaller, err := refresh.ActiveIndustry(ctx, characterIDs)
+	jobs, err := refresh.ActiveJobs(ctx, characterIDs)
 	if err != nil {
-		return nil, err
+		return stockpile.Production{}, err
 	}
-	total := map[int64]int64{}
-	for _, products := range byInstaller {
-		for typeID, quantity := range products {
-			total[typeID] += quantity
+	outputs := make([]stockpile.JobOutput, 0, len(jobs))
+	for _, job := range jobs {
+		outputs = append(outputs, stockpile.JobOutput{ProductTypeID: job.ProductTypeID, Units: job.Units})
+	}
+	_, unrefined, err := refresh.ReactionValuing()
+	if err != nil {
+		return stockpile.Production{}, fmt.Errorf("unrefined reactions: %w", err)
+	}
+	production := stockpile.InProduction(outputs, unrefined, prices.UnrefinedYield)
+	for _, sources := range production.Sources {
+		for i := range sources {
+			sources[i].Name = sde.TypeName(sources[i].ProductTypeID)
 		}
 	}
-	return total, nil
+	return production, nil
 }
 
 // handleItemSuggestions returns item types matching ?q= as JSON, for the Add

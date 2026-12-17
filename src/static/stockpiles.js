@@ -226,8 +226,10 @@
     }
 
     // Fills in an In Production cell: how many running jobs will make, a
-    // dash when that isn't counted, with emptyTitle saying why.
-    function showProduction(row, inProduction, emptyTitle) {
+    // dash when that isn't counted, with emptyTitle saying why. sources,
+    // when given, say which jobs it comes from, most jobs first, and show
+    // as the cell's tooltip.
+    function showProduction(row, inProduction, emptyTitle, sources) {
         const cell = row.querySelector(".production-cell");
         if (!cell) return;
         if (inProduction === null) {
@@ -240,6 +242,10 @@
             return;
         }
         withUnit(cell, inProduction, "units");
+        cell.title = (sources || []).map(function (source) {
+            return source.jobs.toLocaleString("en-US") + "x " + source.name + " (" +
+                source.units.toLocaleString("en-US") + " units)";
+        }).join("\n");
         cell.dataset.sortValue = inProduction;
         cell.classList.toggle("muted", inProduction === 0);
         cell.classList.toggle("in-production", inProduction > 0);
@@ -465,7 +471,8 @@
                     const inProduction = data.inProduction ? (data.inProduction[typeId] || 0) : null;
                     showCount(cell, count, "units", wanted, inProduction);
                     showProduction(cell.closest("tr"), inProduction,
-                        "Couldn't work out what's in production right now. Reload in a minute to try again.");
+                        "Couldn't work out what's in production right now. Reload in a minute to try again.",
+                        (data.productionSources || {})[typeId]);
                     addBreakdown(cell.closest("tr"), (data.places || {})[cell.dataset.countKey], false,
                         (data.prices || {})[typeId]);
                     showValues(cell.closest("tr"), count, Math.max(wanted - count, 0), (data.prices || {})[typeId],

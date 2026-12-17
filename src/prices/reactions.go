@@ -10,9 +10,9 @@ const (
 	// reactionFeeMarkup is added to an intermediate reaction's input cost to
 	// cover the job's fees.
 	reactionFeeMarkup = 1.05
-	// unrefinedYield is what share of its materials an unrefined reaction
+	// UnrefinedYield is what share of its materials an unrefined reaction
 	// product reprocesses into, fixed by the game whatever the skills.
-	unrefinedYield = 0.5
+	UnrefinedYield = 0.5
 )
 
 // Reaction is one run of a reaction formula: how many units it makes and
@@ -29,7 +29,7 @@ type Reaction struct {
 //     cost plus reactionFeeMarkup, so when that's above its market price it
 //     takes that instead, and a product with no sell orders gets it too.
 //   - An unrefined reaction's product is worth what it reprocesses into at
-//     unrefinedYield, whatever it sells for. It's worked out after the
+//     UnrefinedYield, whatever it sells for. It's worked out after the
 //     intermediates, since some of what it reprocesses into are
 //     intermediates.
 //
@@ -88,7 +88,7 @@ func ValueReactions(list []Price, intermediates map[int64]Reaction, unrefined ma
 
 	values := map[int64]float64{}
 	for product, materials := range unrefined {
-		if value, ok := worth(materials, unrefinedYield); ok {
+		if value, ok := worth(materials, UnrefinedYield); ok {
 			values[product] = value
 		}
 	}
