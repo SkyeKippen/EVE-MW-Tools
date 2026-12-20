@@ -21,7 +21,7 @@ type Session struct {
 
 const (
 	sessionCookieName = "app_session"
-	sessionTTL        = 24 * time.Hour
+	sessionTTL        = 30 * 24 * time.Hour
 )
 
 type sessionStore struct {
