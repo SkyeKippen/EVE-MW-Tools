@@ -57,6 +57,25 @@ type Blueprint struct {
 	Reaction            map[int64]int64
 	ReactionInputs      map[int64]int64
 	ManufacturingInputs map[int64]int64
+	// Invention is what inventing from it (or reverse engineering, for an
+	// ancient relic) takes and can make; nil when it can't be.
+	Invention *Invention
+}
+
+// Invention is one invention or reverse engineering attempt: what it
+// takes, the skills that set its chance, and the blueprints it can make.
+type Invention struct {
+	Materials map[int64]int64 // per attempt, e.g. datacores
+	Skills    []int64         // skill type IDs
+	Products  []InventionProduct
+}
+
+// InventionProduct is a blueprint an invention attempt can make: a copy of
+// Runs runs, with base chance Probability (0-1).
+type InventionProduct struct {
+	BlueprintID int64
+	Runs        int64
+	Probability float64
 }
 
 // Group is an item group, e.g. Fuel Block, and the category it's in, e.g.
@@ -82,6 +101,7 @@ type sdeData struct {
 	categories map[int64]string
 	metaGroups map[int64]int64 // type ID to meta group, e.g. 2 for Tech II; absent for none
 	makers     map[int64]int64 // product type ID to the blueprint that makes it
+	industry   industryData
 }
 
 var (
@@ -207,7 +227,8 @@ func LoadInBackground() {
 
 func load(ctx context.Context) error {
 	var missing []string
-	for _, dest := range []string{TypeMaterialsPath, TypesPath, BlueprintsPath, GroupsPath, CategoriesPath} {
+	for _, dest := range []string{TypeMaterialsPath, TypesPath, BlueprintsPath, GroupsPath, CategoriesPath,
+		TypeDogmaPath, IndustryModifiersPath, IndustryFiltersPath, SolarSystemsPath} {
 		if _, err := os.Stat(dest); errors.Is(err, os.ErrNotExist) {
 			missing = append(missing, dest)
 		}
@@ -272,6 +293,10 @@ func load(ctx context.Context) error {
 		return err
 	}
 	data.indexItems(types)
+	if err := data.loadIndustry(types); err != nil {
+		setLoaded(sdeData{}, err)
+		return err
+	}
 	data.makers = Makers(data.blueprints, func(blueprintID int64) bool { return types[blueprintID].Published })
 	log.Printf("sde: loaded %d types, refine materials for %d and %d blueprints",
 		len(types), len(data.materials), len(data.blueprints))
@@ -340,11 +365,14 @@ func ParseTypeMaterials(r io.Reader) (map[int64][]Material, error) {
 
 // TypeInfo is what the app uses from a type in the SDE.
 type TypeInfo struct {
-	Name        string   // in English
-	Volume      *float64 // m3 per unit; nil when the SDE gives none
-	GroupID     int64
-	PortionSize int64
-	Published   bool
+	Name   string   // in English
+	Volume *float64 // m3 per unit; nil when the SDE gives none
+	// PackagedVolume is m3 per unit packaged, e.g. for ships; nil when the
+	// SDE gives none
+	PackagedVolume *float64
+	GroupID        int64
+	PortionSize    int64
+	Published      bool
 	// MarketGroupID is 0 for types that can't be traded on the market
 	MarketGroupID int64
 	BasePrice     float64 // what NPCs sell it for, where they do; 0 when the SDE gives none
@@ -368,13 +396,14 @@ func ParseTypes(r io.Reader) (map[int64]TypeInfo, error) {
 			PortionSize   int64             `json:"portionSize"`
 			Published     bool              `json:"published"`
 			Volume        *float64          `json:"volume"`
+			Packaged      *float64          `json:"packagedVolume"`
 		}
 		if err := json.Unmarshal(line, &entry); err != nil {
 			return err
 		}
 		loaded[entry.Key] = TypeInfo{Name: entry.Name["en"], Volume: entry.Volume, GroupID: entry.GroupID,
 			PortionSize: entry.PortionSize, Published: entry.Published, MarketGroupID: entry.MarketGroupID,
-			BasePrice: entry.BasePrice, MetaGroupID: entry.MetaGroupID}
+			BasePrice: entry.BasePrice, MetaGroupID: entry.MetaGroupID, PackagedVolume: entry.Packaged}
 		return nil
 	})
 	if err == nil && len(loaded) == 0 {
@@ -447,12 +476,16 @@ func eachLine(r io.Reader, handle func(line []byte) error) error {
 // "quantity": ...}]}, "reaction": {...}}}.
 func ParseBlueprints(r io.Reader) (map[int64]Blueprint, error) {
 	type quantities []struct {
-		TypeID   int64 `json:"typeID"`
-		Quantity int64 `json:"quantity"`
+		TypeID      int64   `json:"typeID"`
+		Quantity    int64   `json:"quantity"`
+		Probability float64 `json:"probability"`
 	}
 	type activity struct {
 		Materials quantities `json:"materials"`
 		Products  quantities `json:"products"`
+		Skills    []struct {
+			TypeID int64 `json:"typeID"`
+		} `json:"skills"`
 	}
 	toMap := func(list quantities) map[int64]int64 {
 		if len(list) == 0 {
@@ -483,6 +516,7 @@ func ParseBlueprints(r io.Reader) (map[int64]Blueprint, error) {
 			Activities struct {
 				Manufacturing *activity `json:"manufacturing"`
 				Reaction      *activity `json:"reaction"`
+				Invention     *activity `json:"invention"`
 			} `json:"activities"`
 		}
 		if err := json.Unmarshal(scanner.Bytes(), &entry); err != nil {
@@ -495,7 +529,17 @@ func ParseBlueprints(r io.Reader) (map[int64]Blueprint, error) {
 		if blueprint.Manufacturing != nil {
 			blueprint.ManufacturingInputs = toMap(entry.Activities.Manufacturing.Materials)
 		}
-		if blueprint.Manufacturing != nil || blueprint.Reaction != nil {
+		if inv := entry.Activities.Invention; inv != nil && len(inv.Products) > 0 {
+			blueprint.Invention = &Invention{Materials: toMap(inv.Materials)}
+			for _, skill := range inv.Skills {
+				blueprint.Invention.Skills = append(blueprint.Invention.Skills, skill.TypeID)
+			}
+			for _, p := range inv.Products {
+				blueprint.Invention.Products = append(blueprint.Invention.Products,
+					InventionProduct{BlueprintID: p.TypeID, Runs: p.Quantity, Probability: p.Probability})
+			}
+		}
+		if blueprint.Manufacturing != nil || blueprint.Reaction != nil || blueprint.Invention != nil {
 			loaded[entry.Key] = blueprint
 		}
 	}

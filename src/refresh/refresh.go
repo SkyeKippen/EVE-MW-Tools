@@ -60,8 +60,9 @@ func (r *Refresher) Every(interval time.Duration) {
 // All refreshes every character with a saved token, then each of their
 // corporations once, then looks up the stations and structures they have
 // things at, records newly delivered manufacturing and reaction jobs, saves
-// the day's Jita prices (once a day), values the deliveries and takes the
-// hour's net worth snapshots.
+// the day's Jita prices and adjusted prices (once a day) and the industry
+// cost indices, values the deliveries and takes the hour's net worth
+// snapshots.
 func (r *Refresher) All(ctx context.Context) {
 	characters, err := db.ListTokenCharacters(ctx)
 	if err != nil {
@@ -99,6 +100,12 @@ func (r *Refresher) All(ctx context.Context) {
 	}
 	if err := r.saveDailyPrices(ctx); err != nil {
 		log.Printf("refresh: today's Jita prices: %v", err)
+	}
+	if err := r.saveAdjustedPrices(ctx); err != nil {
+		log.Printf("refresh: adjusted prices: %v", err)
+	}
+	if err := r.saveCostIndices(ctx); err != nil {
+		log.Printf("refresh: industry cost indices: %v", err)
 	}
 	if err := r.priceDeliveries(ctx); err != nil {
 		log.Printf("refresh: pricing delivered industry jobs: %v", err)

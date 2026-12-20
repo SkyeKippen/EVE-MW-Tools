@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+{{template "head"}}
+    <link rel="stylesheet" href="{{static "industry.css"}}">
+</head>
+<body>
+
+{{template "header" "industry"}}
+
+<main class="page industry">
+    <div class="page-head">
+        <h2>Industry Calculator</h2>
+        <p class="muted">Pick a blueprint to see every step of its build chain, what to buy, job costs in the structures you pick and what it makes you.
+            Bought inputs are priced at Jita buy (you'd put up buy orders), the product and leftovers at Jita sell, from the daily prices.
+            Job costs use CCP's adjusted prices and each system's cost index, saved by the hourly refresh.</p>
+    </div>
+
+    <section class="card">
+        <div class="calc-grid">
+            <div>
+                <label for="calc-saved">Saved calculations</label>
+                <div class="inline-row">
+                    <select id="calc-saved"><option value="">New calculation</option></select>
+                    <button type="button" class="btn btn-secondary btn-sm" id="calc-delete" disabled>Delete</button>
+                </div>
+            </div>
+            <div>
+                <label for="calc-name">Save as</label>
+                <div class="inline-row">
+                    <input type="text" id="calc-name" maxlength="100" placeholder="Name">
+                    <button type="button" class="btn btn-primary btn-sm" id="calc-save" disabled>Save</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="calc-grid">
+            <div class="calc-wide">
+                <label for="calc-blueprint">Blueprint or reaction formula</label>
+                <div class="autocomplete">
+                    <input type="text" id="calc-blueprint" placeholder="Type 3 or more letters of the blueprint name"
+                           autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="calc-blueprint-suggestions"
+                           data-suggest="/industry/blueprints" data-value-input="calc-blueprint-id">
+                    <ul class="autocomplete-list" id="calc-blueprint-suggestions" role="listbox" hidden></ul>
+                </div>
+                <input type="hidden" id="calc-blueprint-id">
+            </div>
+            <div>
+                <label for="calc-runs">Runs</label>
+                <input type="number" id="calc-runs" min="1" step="1" value="1">
+            </div>
+            <div>
+                <label for="calc-levels">Build the chain</label>
+                <select id="calc-levels">
+                    <option value="-1">All the way down</option>
+                    <option value="0">Top step only, buy every input</option>
+                    <option value="1">1 level down</option>
+                    <option value="2">2 levels down</option>
+                    <option value="3">3 levels down</option>
+                    <option value="4">4 levels down</option>
+                </select>
+            </div>
+        </div>
+        <p class="muted hint">Each input can be switched between Build and Buy below; that choice wins over how far the chain is built.</p>
+    </section>
+
+    <details class="card" id="settings-card">
+        <summary><h3>Your settings</h3> <span class="muted">hauling, taxes and skills, saved for you</span></summary>
+        <div class="calc-grid">
+            <div>
+                <label for="set-hauling">Import hauling <span class="unit">ISK/m³</span></label>
+                <input type="number" id="set-hauling" min="0" step="any">
+            </div>
+            <div>
+                <label for="set-export">Export hauling <span class="unit">ISK/m³</span></label>
+                <input type="number" id="set-export" min="0" step="any">
+            </div>
+            <div>
+                <label for="set-sales">Sales tax <span class="unit">%</span></label>
+                <input type="number" id="set-sales" min="0" max="100" step="any">
+            </div>
+            <div>
+                <label for="set-broker">Broker's fee <span class="unit">%</span></label>
+                <input type="number" id="set-broker" min="0" max="100" step="any">
+            </div>
+            <div>
+                <label for="set-character">Skills from character</label>
+                <select id="set-character" disabled><option>Coming later: skills set to the levels below</option></select>
+            </div>
+        </div>
+    </details>
+
+    <details class="card" id="structures-card" open>
+        <summary><h3>Structures</h3> <span class="muted">where each kind of job is done</span></summary>
+        <p class="muted hint">The three defaults apply to anything without its own choice. A choice is saved for you and used by every calculation, unless you tick <em>This calculation only</em>.
+            Rigs come from ESI when one of your corporations owns the structure; otherwise they're entered by hand and shared with everyone.</p>
+        <div class="table-wrap">
+            <table id="structures-table">
+                <thead><tr><th>Jobs</th><th>Structure</th><th>This calculation only</th><th>System</th><th class="num">Cost index</th><th class="num">Tax</th><th>Rigs</th><th></th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </details>
+
+    <div id="calc-messages"></div>
+
+    <section id="calc-result" hidden>
+        <section class="card">
+            <h3 id="result-title"></h3>
+            <div class="totals-grid" id="result-totals"></div>
+            <div class="calc-grid">
+                <div>
+                    <label for="output-price">Sell price each <span class="unit">ISK</span></label>
+                    <div class="inline-row">
+                        <input type="number" id="output-price" min="0" step="any">
+                        <button type="button" class="btn btn-secondary btn-sm" id="output-price-reset">Jita sell</button>
+                    </div>
+                </div>
+                <div class="check-cell">
+                    <label><input type="checkbox" id="output-export"> Export the product (adds export hauling)</label>
+                </div>
+            </div>
+        </section>
+
+        <section class="card">
+            <h3>Master input list</h3>
+            <p class="muted hint">Everything bought, added up over every step: raw materials, anything you chose to buy rather than build, and invention materials (expected amounts, so they can be fractional). Leave a price blank for Jita.</p>
+            <div class="table-wrap">
+                <table id="bought-table">
+                    <thead><tr><th>Item</th><th class="num">Quantity</th><th>Price from</th><th class="num">Price each <span class="unit">ISK</span></th><th class="num">Cost</th><th class="num">Volume <span class="unit">m³</span></th><th>Import</th><th class="num">Hauling</th><th></th></tr></thead>
+                    <tbody></tbody>
+                    <tfoot></tfoot>
+                </table>
+            </div>
+        </section>
+
+        <div id="result-steps"></div>
+
+        <section class="card">
+            <h3>Value of leftovers after production</h3>
+            <p class="muted hint">What the intermediate steps make beyond what's needed, since jobs run in whole runs, at Jita sell. It isn't taken off the cost; see <em>Profit with leftovers</em>.</p>
+            <div class="table-wrap">
+                <table id="leftovers-table">
+                    <thead><tr><th>Item</th><th class="num">Quantity</th><th class="num">Price each</th><th class="num">Value</th></tr></thead>
+                    <tbody></tbody>
+                    <tfoot></tfoot>
+                </table>
+            </div>
+        </section>
+    </section>
+</main>
+
+<dialog class="modal" id="rigs-dialog" aria-labelledby="rigs-title">
+    <form class="form" method="dialog" id="rigs-form">
+        <h3 id="rigs-title">Rigs and tax</h3>
+        <p class="muted" id="rigs-structure"></p>
+        <p class="notice" id="rigs-note"></p>
+        <label for="rig-1">Rig 1</label>
+        <select id="rig-1" class="rig-select"></select>
+        <label for="rig-2">Rig 2</label>
+        <select id="rig-2" class="rig-select"></select>
+        <label for="rig-3">Rig 3</label>
+        <select id="rig-3" class="rig-select"></select>
+        <label for="rig-tax">Facility tax <span class="unit">%</span></label>
+        <input type="number" id="rig-tax" min="0" max="100" step="any">
+        <p class="muted hint" id="rig-tax-note">The tax is shared with everyone.</p>
+        <div class="actions">
+            <button type="submit" class="btn btn-primary" value="save">Save</button>
+            <button type="button" class="btn btn-secondary" id="rigs-reset" style="display: none">Use the actual rigs</button>
+            <button type="submit" class="btn btn-secondary" value="cancel" formnovalidate>Cancel</button>
+        </div>
+    </form>
+</dialog>
+
+{{template "footer"}}
+<script src="{{static "autocomplete.js"}}"></script>
+<script src="{{static "industry.js"}}"></script>
+</body>
+</html>

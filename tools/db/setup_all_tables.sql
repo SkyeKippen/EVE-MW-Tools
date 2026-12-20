@@ -26,3 +26,4 @@
 \ir generate_stockpiles_tables.sql
 \ir generate_shopping_lists_table.sql
 \ir generate_networth_snapshots_table.sql
+\ir generate_industry_calculator_tables.sql

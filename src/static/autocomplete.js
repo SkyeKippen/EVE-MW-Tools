@@ -135,14 +135,17 @@
 
         input.addEventListener("blur", close);
 
-        // Only let the form send a picked suggestion.
-        input.form.addEventListener("submit", function (e) {
-            if (!input.disabled && !valueInput.value) {
-                e.preventDefault();
-                input.setCustomValidity("Pick one of the suggestions.");
-                input.reportValidity();
-            }
-        });
+        // Only let the form send a picked suggestion. An input outside a
+        // form (the Industry Calculator's) just reacts to picks.
+        if (input.form) {
+            input.form.addEventListener("submit", function (e) {
+                if (!input.disabled && !valueInput.value) {
+                    e.preventDefault();
+                    input.setCustomValidity("Pick one of the suggestions.");
+                    input.reportValidity();
+                }
+            });
+        }
         input.addEventListener("input", function () { input.setCustomValidity(""); });
 
         // Lets other scripts clear the field, e.g. when a dialog reopens.
